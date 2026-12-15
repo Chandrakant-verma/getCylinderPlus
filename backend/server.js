@@ -12,8 +12,11 @@ const Ticket = require("./models/support.model");
 const { startNotificationWorker } = require("./services/notifications.service");
 
 async function start() {
-  if (!process.env.JWT_SECRET || (process.env.NODE_ENV === "production" && process.env.JWT_SECRET.length < 32)) {
-    throw new Error("Configure JWT_SECRET");
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || (process.env.NODE_ENV === "production" && jwtSecret.length < 32)) {
+    console.error("Startup failed. Set JWT_SECRET to a signing secret of at least 32 characters for production.");
+    process.exitCode = 1;
+    return;
   }
   await connectToDb();
   await Promise.all([ensureAssistantIndexes(), IntelligenceArtifact.createIndexes(), Inventory.createIndexes(), InventoryMovement.createIndexes(), Ticket.createIndexes(), Order.createIndexes(), ...['Notification', 'Cylinder', 'User', 'Captain', 'Branch'].map((name) => mongoose.model(name).createIndexes())]);
@@ -39,7 +42,11 @@ async function start() {
 
 start().catch(async (error) => {
   // Connection errors can include infrastructure details.
-  console.error("Startup failed. Check database connectivity and required configuration.", error.name);
+  if (error.code === "MONGO_URI_REQUIRED") {
+    console.error("Startup failed.", error.message);
+  } else {
+    console.error("Startup failed. Check database connectivity and required configuration.", error.name);
+  }
   await mongoose.disconnect();
   process.exitCode = 1;
 });
