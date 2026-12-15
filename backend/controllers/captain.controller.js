@@ -1,187 +1,166 @@
-const { validationResult } = require("express-validator");
-const captainModel = require("../models/captain.model");
+const { createHash, timingSafeEqual } = require("node:crypto");
+const Captain = require("../models/captain.model");
+const Order = require("../models/order.model");
+const Branch = require("../models/branch.model");
 const captainService = require("../services/captain.service");
-const orderModel = require("../models/order.model");
-const branchModel = require("../models/branch.model");
-// const blackListTokenModel = require("../models/blacklistToken.model");
+const { issueToken } = require("../middlewares/auth.middleware");
+const { currentStage, stage, transition } = require("../services/delivery.service");
+const { notifyBranch, notifyCustomer, notifyDelivery } = require("../socket");
+const HttpError = require("../services/errors");
 
-const createCaptain = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
+const pending = { deliveryStatus: "pending", paymentStatus: "pending" };
+const maxOtpAttempts = 5;
+const otpWindowMs = 15 * 60 * 1000;
+
+function hash(value) {
+  return createHash("sha256").update(value).digest();
+}
+
+async function createCaptain(req, res) {
+  const { firstName, lastName, email, password, address, contactNumber, branch, signupCode } = req.body;
+  const configuredCode = process.env.CAPTAIN_SIGNUP_CODE;
+  if (process.env.NODE_ENV === "production" && !configuredCode) {
+    throw new HttpError(503, "Captain registration is unavailable");
   }
-
-  const {
-    firstName,
-    lastName,
-    email,
-    password,
-    address,
-    contactNumber,
-    branch,
-  } = req.body;
-
-  const isCaptainAlreadyExist = await captainModel.findOne({ email });
-
-  if (isCaptainAlreadyExist) {
-    return res.status(400).json({ message: "Captain already exist" });
+  if (configuredCode && !timingSafeEqual(hash(signupCode || ""), hash(configuredCode))) {
+    throw new HttpError(403, "Invalid captain registration code");
   }
-
-  const hashedPassword = await captainModel.hashPassword(password);
+  if (!await Branch.exists({ _id: branch })) throw new HttpError(400, "Branch not found");
+  if (await Captain.exists({ email })) throw new HttpError(409, "Captain already exists");
 
   const captain = await captainService.createCaptain({
-    firstName,
-    lastName,
-    email,
-    password: hashedPassword,
-    address,
-    contactNumber,
-    branch,
+    firstName, lastName, email, password: await Captain.hashPassword(password), address, contactNumber, branch,
   });
+  return res.status(201).json({ token: issueToken(captain, "captain"), captain });
+}
 
-  const token = captain.generateAuthToken();
+async function getCaptainProfile(req, res) {
+  const branch = await Branch.findById(req.captain.branch).select("branchName");
+  return res.json({ captain: { ...req.captain.toJSON(), branchName: branch?.branchName } });
+}
 
-  res.status(201).json({ token, captain });
-};
+async function setAvailability(req, res) {
+  const captain = await Captain.findByIdAndUpdate(req.captain._id, {
+    $set: { acceptingDeliveries: req.body.acceptingDeliveries },
+  }, { returnDocument: "after" });
+  return res.json({ acceptingDeliveries: captain.acceptingDeliveries });
+}
 
-const getCaptainProfile = async (req, res, next) => {
-  res.status(200).json({ captain: req.captain });
-};
+async function getHistory(req, res) {
+  const orders = await Order.find({ captain: req.captain._id, deliveryStatus: "delivered" })
+    .sort({ paidAt: -1, createdAt: -1 });
+  return res.json({ orders });
+}
 
-const updateCaptainProfile = async (req, res, next) => {
-  // Logic to update captain profile information
-};
+function accessibleOrders(captain) {
+  return {
+    branch: captain.branch, deliveryStatus: { $nin: ["preparing", "inventoryRejected"] },
+    $or: [{ captain: null }, { captain: captain._id }],
+  };
+}
 
-const deleteCaptain = async (req, res, next) => {
-  // Logic to delete a captain account
-};
+async function getAssignedOrders(req, res) {
+  const orders = await Order.find({
+    ...accessibleOrders(req.captain), deliveryStatus: { $in: ["pending", "reached"] }, paymentStatus: "pending",
+  }).sort({ createdAt: 1, _id: 1 });
+  return res.json({ orders });
+}
 
-const getAssignedOrders = async (req, res, next) => {
+async function getOrder(req, res) {
+  const order = await Order.findOne({ ...accessibleOrders(req.captain), _id: req.params.orderId });
+  if (!order) throw new HttpError(404, "Order not found");
+  return res.json({ order });
+}
+
+function deliveryActor(captain) {
+  return { role: "captain", id: captain._id, branch: captain.branch, available: captain.acceptingDeliveries !== false };
+}
+
+async function claimOrder(req, res) {
+  const scope = { _id: req.params.orderId, ...accessibleOrders(req.captain), ...pending };
+  const existing = await Order.findOne(scope);
+  if (!existing) throw new HttpError(409, "This delivery is no longer available");
+  if (existing.captain) return res.json({ order: await require("../services/inventory").settle(existing) });
+
   try {
-    if (!req.captain || !req.captain.branch) {
-      return res.status(400).json({ message: "Captain branch not available" });
-    }
-
-    const orders = await orderModel.find({
-      branch: req.captain.branch,
-      $or: [
-        {
-          deliveryStatus: "pending",
-        },
-        {
-          deliveryStatus: "reached",
-          paymentStatus: "pending",
-        },
-      ],
+    const { order } = await transition(existing, stage.assigned, deliveryActor(req.captain), {
+      startImmediately: !req.body?.deferStart,
     });
-
-    res.status(200).json({ orders });
-  } catch (err) {
-    next(err);
-  }
-};
-
-const logoutCaptain = async (req, res, next) => {
-  const token = req.cookies.token || req.headers.authorization?.split(" ")[1];
-
-  // await blackListTokenModel.create({ token });
-
-  res.clearCookie("token");
-
-  res.status(200).json({ message: "Logout successfully" });
-};
-
-const loginCaptain = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-
-  const { email, password } = req.body;
-
-  const captain = await captainModel.findOne({ email }).select("+password");
-
-  if (!captain) {
-    return res.status(401).json({ message: "Invalid email or password" });
-  }
-
-  const isMatch = await captain.comparePassword(password);
-
-  if (!isMatch) {
-    return res.status(401).json({ message: "Invalid email or password" });
-  }
-
-  const token = captain.generateAuthToken();
-
-  res.cookie("token", token);
-
-  res.status(200).json({ token, captain });
-};
-
-const verifyOtp = async (req, res, next) => {
-  try {
-    const { orderId, otp } = req.body;
-
-    console.log(typeof otp);
-
-    const order = await orderModel.findById(orderId);
-
-    if (!order) {
-      return res.status(404).json({
-        message: "Order not found",
-      });
-    }
-
-    if (order.deliveryOTP !== otp) {
-      return res.status(400).json({
-        message: "Invalid OTP",
-      });
-    }
-
-    // const response = await orderModel.findByIdAndUpdate(
-    //   orderId,
-    //   { status: "delivered" }
-    // );
-
-    order.deliveryStatus = "reached";
-    //order.deliveryOTP = null;
-    await order.save();
-
-    // if (!response) {
-    //   return res.status(404).json({
-    //     message: "Order not found",
-    //   });
-    // }
-
-    res.status(200).json({
-      success: true,
-      paymentRequired: true,
-      orderId: order._id,
-      amount: order.totalAmount,
-    });
+    notifyBranch(req.app.get("io"), order.branch);
+    notifyDelivery(req.app.get("io"), order);
+    return res.json({ order });
   } catch (error) {
-    console.error(error);
-
-    res.status(500).json({
-      message: "Internal server error",
-    });
+    if (error.status !== 409) throw error;
+    const assigned = await Order.findOne({ _id: req.params.orderId, captain: req.captain._id, ...pending });
+    if (assigned) return res.json({ order: await require("../services/inventory").settle(assigned) });
+    throw error;
   }
-};
+}
 
-const getBranches = async (req, res, next) => {
-  const branches = await branchModel.find();
+function captainMilestone(target) {
+  return async (req, res) => {
+    const existing = await Order.findOne({ _id: req.params.orderId, captain: req.captain._id, branch: req.captain.branch });
+    if (!existing) throw new HttpError(404, "Order not found");
+    const { order, changed } = await transition(existing, target, deliveryActor(req.captain), { idempotent: true });
+    if (changed) notifyDelivery(req.app.get("io"), order);
+    return res.json({ order });
+  };
+}
 
-  res.status(200).json({ branches });
-};
+async function verifyOtp(req, res) {
+  const { orderId, otp } = req.body;
+  const scope = { _id: orderId, ...accessibleOrders(req.captain) };
+  const existing = await Order.findOne(scope);
+  if (!existing) throw new HttpError(404, "Order not found");
+  if (req.captain.acceptingDeliveries === false && !existing.captain) {
+    throw new HttpError(409, "Enable new deliveries before accepting this order");
+  }
+  if (existing.deliveryStage && ![stage.started, stage.soon].includes(currentStage(existing))) {
+    throw new HttpError(409, "Start the delivery before verifying the delivery code");
+  }
+  if (existing.deliveryStatus !== "pending" || existing.paymentStatus !== "pending") {
+    throw new HttpError(409, "Delivery is no longer awaiting OTP verification");
+  }
 
-module.exports = {
-  createCaptain,
-  getCaptainProfile,
-  updateCaptainProfile,
-  deleteCaptain,
-  getAssignedOrders,
-  loginCaptain,
-  logoutCaptain,
-  verifyOtp,
-  getBranches,
-};
+  const now = new Date();
+  const windowEnds = new Date(now.getTime() + otpWindowMs);
+  const newWindow = { $or: [{ $eq: [{ $type: "$otpWindowEnds" }, "missing"] }, { $lte: ["$otpWindowEnds", now] }] };
+  const attempt = await Order.findOneAndUpdate({
+    ...scope, ...pending,
+    $and: [{ $or: [
+      { otpWindowEnds: { $exists: false } },
+      { otpWindowEnds: { $lte: now } },
+      { otpAttempts: { $lt: maxOtpAttempts } },
+    ] }],
+  }, [{
+    $set: {
+      otpAttempts: { $cond: [newWindow, 1, { $add: ["$otpAttempts", 1] }] },
+      otpWindowEnds: { $cond: [newWindow, windowEnds, "$otpWindowEnds"] },
+    },
+  }], { returnDocument: "after", updatePipeline: true }).select("+deliveryOTP");
+
+  if (!attempt) {
+    const current = await Order.findOne(scope);
+    if (current?.deliveryStatus === "pending" && current.paymentStatus === "pending") {
+      res.set("Retry-After", String(otpWindowMs / 1000));
+      throw new HttpError(429, "Too many OTP attempts. Try again later.");
+    }
+    throw new HttpError(409, "This delivery is no longer available");
+  }
+  if (attempt.deliveryOTP !== otp) throw new HttpError(400, "Invalid OTP");
+
+  const { order } = await transition(attempt, stage.handover, deliveryActor(req.captain));
+
+  const io = req.app.get("io");
+  notifyDelivery(io, order);
+  notifyCustomer(io, order, "otp_verified");
+  notifyCustomer(io, order, "reached");
+  notifyBranch(io, order.branch);
+  return res.json({ success: true, paymentRequired: true, orderId: order._id, amount: order.totalAmount });
+}
+
+async function getBranches(req, res) {
+  return res.json({ branches: await Branch.find().sort({ branchName: 1 }) });
+}
+
+module.exports = { createCaptain, getCaptainProfile, getAssignedOrders, getOrder, claimOrder, verifyOtp, getBranches, setAvailability, getHistory, captainMilestone };

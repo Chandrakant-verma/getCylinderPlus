@@ -1,15 +1,11 @@
-const mongoose = require("mongoose");
+const { Schema, model } = require("mongoose");
+const eventSchema = require("./operation-event.schema");
 
-const cylinderSchema = new mongoose.Schema(
-  {
-    price : {
-      type: String,
-      required : true
-    }
-  },
-  {
-    timestamps: true,
-  },
-);
+const cylinderSchema = new Schema({
+  price: { type: String, required: true },
+  events: { type: [eventSchema], default: undefined, select: false },
+}, { timestamps: true });
 
-module.exports = mongoose.model("Cylinder", cylinderSchema);
+cylinderSchema.index({ "events.pending": 1, _id: 1 }, { partialFilterExpression: { "events.pending": true } });
+
+module.exports = model("Cylinder", cylinderSchema);

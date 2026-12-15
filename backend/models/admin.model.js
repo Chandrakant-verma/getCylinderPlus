@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 
 const adminSchema = new mongoose.Schema(
@@ -24,7 +23,10 @@ const adminSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
+      select: false,
     },
+    sessionVersion: { type: Number, default: 0 },
+    intelligenceBranches: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
     address: {
       type: String,
       required: true,
@@ -41,10 +43,15 @@ const adminSchema = new mongoose.Schema(
   },
 );
 
-adminSchema.methods.generateAuthToken = function () {
-    const token = jwt.sign({ _id: this._id }, process.env.JWT_SECRET, { expiresIn: '24h' });
-    return token;
-}
+adminSchema.set("toJSON", {
+  transform(doc, result) {
+    delete result.password;
+    delete result.socketId;
+    delete result.sessionVersion;
+    delete result.intelligenceBranches;
+    return result;
+  },
+});
 
 adminSchema.methods.comparePassword = async function (password) {
     return await bcrypt.compare(password, this.password);

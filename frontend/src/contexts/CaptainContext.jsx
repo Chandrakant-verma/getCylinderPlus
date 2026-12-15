@@ -1,40 +1,15 @@
-import { createContext, useState, useContext } from 'react';
+import { useCallback, useState } from "react";
+import { CaptainDataContext } from "./contexts";
 
-export const CaptainDataContext = createContext();
-
-const CaptainContext = ({ children }) => {
-    const [ captain, setCaptain ] = useState(null);
-    const [ isLoading, setIsLoading ] = useState(false);
-    const [ error, setError ] = useState(null);
-    const [ orders, setOrders] = useState(null);
-    const [currentOrder, setCurrentOrder] = useState(null);
-    const [deliveryStage, setDeliveryStage] = useState("orders");
-
-    const updateCaptain = (captainData) => {
-        setCaptain(captainData);
-    };
-
-    const value = {
-        captain,
-        setCaptain,
-        isLoading,
-        setIsLoading,
-        error,
-        setError,
-        updateCaptain,
-        orders,
-        setOrders,
-        currentOrder,
-        setCurrentOrder,
-        deliveryStage,
-        setDeliveryStage
-    };
-
-    return (
-        <CaptainDataContext.Provider value={value}>
-            {children}
-        </CaptainDataContext.Provider>
-    );
-};
-
-export default CaptainContext;
+export default function CaptainContext({ children }) {
+  const [captain, setCaptain] = useState(null);
+  const [delivery, setDelivery] = useState(null);
+  const captainId = captain?._id;
+  const currentOrder = delivery?.captainId === captainId ? delivery?.order : null;
+  const setCurrentOrder = useCallback((order) => setDelivery({ captainId, order }), [captainId]);
+  return (
+    <CaptainDataContext.Provider value={{ captain, setCaptain, currentOrder, setCurrentOrder }}>
+      {children}
+    </CaptainDataContext.Provider>
+  );
+}

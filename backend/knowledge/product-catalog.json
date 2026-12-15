@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "payment-receipts",
+    "title": "Download a verified payment receipt",
+    "category": "payments",
+    "audience": "customer",
+    "sourceKey": "receipt",
+    "content": "## Payment receipt\n\nOpen a paid order from Order history and choose View payment receipt. Download the PDF once the captured payment can be verified. The receipt records the original verified amount, even if the current cylinder price changed. Older orders without enough verification evidence may not have a receipt. A payment receipt does not include tax invoice details.",
+    "locales": {
+      "hi": "ऑर्डर हिस्ट्री में भुगतान किया हुआ ऑर्डर खोलें और भुगतान रसीद देखें। सत्यापित भुगतान के लिए पीडीएफ डाउनलोड करें। रसीद में उस ऑर्डर की सत्यापित राशि होगी।",
+      "hinglish": "Order history mein paid order kholo aur View payment receipt chuno. Verified payment ki PDF download karo. Receipt mein us order ki verified amount hoti hai."
+    }
+  },
+  {
+    "slug": "support-tickets",
+    "title": "Contact the support team with a ticket",
+    "category": "support",
+    "audience": "customer",
+    "sourceKey": "tickets",
+    "content": "## Support ticket\n\nOpen Support tickets to contact the team about delivery, payment, cancellation, account, or cylinder quality issues. You can select an order and review the issue summary before submitting. Return to the ticket to see replies and status. Keep payment credentials and verification codes out of the description. Use the official emergency guidance immediately if you suspect an LPG leak.",
+    "locales": {
+      "hi": "डिलीवरी, भुगतान, रद्दीकरण, खाते या सिलेंडर की समस्या के लिए सहायता टिकट खोलें। संबंधित ऑर्डर चुन सकते हैं और भेजने से पहले विवरण देख सकते हैं। जवाब और स्थिति टिकट में देखें।",
+      "hinglish": "Delivery, payment, cancellation ya cylinder ki problem ho to Support tickets kholo. Related order chun sakte ho aur submit karne se pehle description check karo. Reply aur status wahi dikhenge."
+    }
+  }
+]

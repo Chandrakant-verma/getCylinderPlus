@@ -1,0 +1,7 @@
+.inventory-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.inventory-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 0.7rem; }
+.inventory-kpis .metric { box-shadow: none; background: var(--page); }
+.inventory-branch, .inventory-movement { display: grid; justify-items: start; gap: 0.3rem; }
+.inventory-branch .button { padding-inline: 0; min-height: 2.25rem; text-align: left; }
+.inventory-branch .badge { white-space: normal; }
+.inventory-movement { overflow-wrap: anywhere; }

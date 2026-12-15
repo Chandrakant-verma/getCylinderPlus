@@ -1,139 +1,88 @@
-import { useContext, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { OrderDataContext } from "../contexts/OrderContext";
-import "./Payment.css";
+import { useState } from "react";
+import { BadgeCheck, CreditCard, ShieldCheck } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { api } from "../api";
+import { formatMoney, orderId, orderStatus } from "../domain/orders";
+import { ActionLink, Button, Card, Empty, Notice, PageHeader, Skeleton } from "../ui/Kit";
+import { useCustomerOrders, useDeliveryHistory } from "../features/customer/useCustomerOrders";
 
-const Payment = () => {
-  const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
-  const { order, setOrder } = useContext(OrderDataContext);
+let checkoutScript;
 
-  const loadRazorpayScript = () => {
-    return new Promise((resolve) => {
-      // Already loaded, no need to do anything
-      if (window.Razorpay) {
-        resolve(true);
-        return;
-      }
-      // Fallback: inject script dynamically
+function loadRazorpayScript() {
+  if (window.Razorpay) return Promise.resolve();
+  if (!checkoutScript) {
+    checkoutScript = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
+      script.onload = () => window.Razorpay ? resolve() : reject(new Error("Razorpay Checkout could not be loaded"));
+      script.onerror = () => reject(new Error("Razorpay Checkout could not be loaded. Check your connection and retry."));
+      document.head.appendChild(script);
+    }).catch((error) => { checkoutScript = undefined; throw error; });
+  }
+  return checkoutScript;
+}
 
-  const handlePayment = async () => {
+export default function Payment({ confirmation = false }) {
+  const [params] = useSearchParams();
+  const current = useCustomerOrders();
+  const [checkoutOrder, setCheckoutOrder] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const selected = params.get("order") || checkoutOrder;
+  const details = useDeliveryHistory("users", selected);
+  const { error, loading, refresh } = selected ? details : current;
+  const order = selected ? details.data?.order : current.active;
+  const status = orderStatus(order);
+
+  const verify = async (response) => {
+    setBusy(true);
+    setErrorMessage(null);
     try {
-      setLoading(true);
-
-      const loaded = await loadRazorpayScript();
-      if (!loaded) {
-        alert("Failed to load Razorpay. Check your internet connection.");
-        return;
-      }
-
-      const res = await fetch(
-        `${import.meta.env.VITE_BASE_URL}/users/create-order`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        alert(data.message);
-        return;
-      }
-
-      const options = {
-        key: data.key,
-        amount: data.amount,
-        currency: data.currency,
-        order_id: data.orderId,
-
-        name: "getCylinder",
-
-        description: "Cylinder Delivery Payment",
-
-        handler: async function (response) {
-          const verifyRes = await fetch(
-            `${import.meta.env.VITE_BASE_URL}/users/verify`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
-              },
-
-              body: JSON.stringify(response),
-            },
-          );
-
-          const verifyData = await verifyRes.json();
-
-          if (verifyData.success) {
-            alert("Payment Successful");
-            setOrder(null);
-            navigate("/users/successful");
-          }
-        },
-      };
-
-      if (!window.Razorpay) {
-        alert("Razorpay SDK not loaded");
-        return;
-      }
-
-      const razorpay = new window.Razorpay(options);
-
-      razorpay.on("payment.failed", function (response) {
-        alert("Payment failed");
-      });
-
-      razorpay.open();
-    } catch (err) {
-      console.log(err);
+      await api("/users/verify", { method: "POST", body: response });
+      refresh();
+    } catch (error) {
+      setReceipt(response);
+      setErrorMessage(error.message);
+      refresh();
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  return (
-    <div className="payment-wrapper">
-      <div className="payment-card">
-        <h1 className="payment-logo">
-          <span className="get">get</span>
-          <span className="cylinder">Cylinder</span>
-        </h1>
-        <h2 className="payment-title">Complete Your Payment</h2>
+  const pay = async () => {
+    setCheckoutOrder(order._id);
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      await loadRazorpayScript();
+      const data = await api("/users/create-order", { method: "POST", body: { orderId: order._id } });
+      const payment = new window.Razorpay({
+        key: data.key, amount: data.amount, currency: data.currency, order_id: data.orderId,
+        name: "getCylinder+", description: "LPG cylinder delivery", handler: verify,
+        modal: { ondismiss: () => { setBusy(false); refresh(); } },
+      });
+      payment.on("payment.failed", () => setErrorMessage("Checkout reported a failed payment. You can retry in Razorpay."));
+      payment.open();
+    } catch (error) {
+      setErrorMessage(error.message);
+      setBusy(false);
+    }
+  };
 
-        <div className="order-details">
-          <div className="detail-row">
-            <span>Total Amount</span>
-            <strong>₹{order.totalAmount}</strong>
-          </div>
-          <div className="detail-row">
-            <span>Status</span>
-            <strong>{order.deliveryStatus}</strong>
-          </div>
-          <div className="detail-row">
-            <span>Address</span>
-            <strong>{order.shippingAddress}</strong>
-          </div>
-        </div>
+  if (loading) return <Card><Skeleton label="Loading payment" /></Card>;
+  if (error && !order) return <Notice action={<Button variant="text" onClick={refresh}>Retry</Button>}>{error.message}</Notice>;
+  if (order?.paymentStatus === "paid" && status === "delivered") {
+    if (!confirmation) return <Navigate to={`/users/successful?order=${order._id}`} replace />;
+    return <Card className="focused-card"><Empty icon={BadgeCheck} title="Payment confirmed" action={<ActionLink to="/users/home">Back to dashboard</ActionLink>}>Delivery {orderId(order)} is complete. Paid {formatMoney(order.totalAmount)}.</Empty></Card>;
+  }
+  if (!order || status !== "reached") return <Card className="focused-card"><Empty icon={CreditCard} title="No payment due" action={<ActionLink to="/users/home">View your orders</ActionLink>}>Payment opens once your captain verifies the delivery code.</Empty></Card>;
 
-        <button className="pay-btn" onClick={handlePayment} disabled={loading}>
-          {loading ? "Processing..." : "Pay Now"}
-        </button>
-      </div>
-    </div>
-  );
-};
-
-export default Payment;
+  return <><PageHeader title="Pay for your delivery" description={`Order ${orderId(order)} · Verified handover`} />
+    <Card className="focused-card" title="Payment summary"><dl className="info-list"><div><dt>Delivery address</dt><dd>{order.shippingAddress}</dd></div><div><dt>Total due</dt><dd className="price-display">{formatMoney(order.totalAmount)}</dd></div></dl>
+      {errorMessage && <Notice>{errorMessage}</Notice>}
+      <div className="actions card-actions"><Button busy={busy} onClick={receipt ? () => verify(receipt) : pay}><CreditCard size={18} />{receipt ? "Retry payment verification" : "Pay now"}</Button><Button variant="text" onClick={refresh}>Refresh status</Button></div>
+      <p className="address-inline"><ShieldCheck size={18} /> Secure checkout through Razorpay</p>
+    </Card>
+  </>;
+}

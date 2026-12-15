@@ -1,25 +1,16 @@
-import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
 import { BrowserRouter } from "react-router-dom";
-import UserContext from "./contexts/UserContxt.jsx";
-import CaptainContext from "./contexts/CaptainContext.jsx";
-import OrderContext from "./contexts/OrderContext.jsx";
-import AdminContext from "./contexts/AdminContext.jsx";
-import SocketProvider from "./contexts/SocketContext.jsx";
+import "@fontsource-variable/inter";
+import "./ui/styles.css";
+import App from "./App";
+import UserContext from "./contexts/UserContxt";
+import CaptainContext from "./contexts/CaptainContext";
+import AdminContext from "./contexts/AdminContext";
+import SocketProvider from "./contexts/SocketContext";
+import { ThemeProvider } from "./ui/Theme";
 
 createRoot(document.getElementById("root")).render(
-  <AdminContext>
-    <OrderContext>
-      <CaptainContext>
-        <UserContext>
-          <SocketProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </SocketProvider>
-        </UserContext>
-      </CaptainContext>
-    </OrderContext>
-  </AdminContext>,
+  <ThemeProvider><AdminContext><CaptainContext><UserContext><SocketProvider><BrowserRouter>
+    <App />
+  </BrowserRouter></SocketProvider></UserContext></CaptainContext></AdminContext></ThemeProvider>,
 );

@@ -1,0 +1,32 @@
+# Staging provider verification
+
+Use a dedicated staging database, an HTTPS staging API and client origin, restricted staging Google Maps credentials, Razorpay test-mode credentials, and a staging Gemini key. Use environment configuration and fixture accounts. Keep private keys, tokens, OTPs, addresses and payment references out of shared logs and screenshots.
+
+| Provider | Staging procedure | Verification status |
+| --- | --- | --- |
+| Google Maps | Enable Geocoding, Maps Static and Distance Matrix for the server credential. Enable Directions if the map should draw a route line. Create a staging branch and booking, accept and start delivery, and allow browser geolocation. Confirm images, authorized positions, a driving ETA range, estimate expiry and stale indicators with the assigned captain and customer. Review quota behavior while driving or using controlled staging coordinates. | Fixture verified. **Live map rendering and routing ETA await staging credentials and a test workspace.** |
+| Razorpay Checkout | Configure a Razorpay test-mode key pair and use the provider's test payment instruments. Verify captured checkout produces a single paid order and that starting checkout again is rejected after completion. | Fixture verified. **Live Razorpay test-mode checkout awaits a confirmed test account.** |
+| Razorpay webhooks and recovery | Configure the staging HTTPS webhook at `POST /payments/webhook` with its own secret. Subscribe to `payment.captured` and `payment.failed`. For a successful test payment, close the customer tab before the application callback and reopen it. Confirm the signed capture completed delivery, retry delivery of the webhook, and confirm there is no duplicate completion or inbox entry. In a separate test order, send a failed test payment and verify checkout remains unpaid and can be retried. | Fixture verified. **Live signed webhooks and interrupted-checkout recovery await a staging webhook and secret.** |
+| Gemini admin Intelligence | Publish the admin catalog with `npm.cmd --prefix backend run bi:ingest`. Generate insights and a report, ask Copilot about revenue and cancellation, and compare responses with the recorded KPI cards. Check that a restricted admin cannot select or name an unauthorized branch to obtain its figures. | Fixture verified. **Live generation, embeddings and function calls await a staging Gemini key.** |
+| Gemini customer assistant | Set `GEMINI_API_KEY` and the customer model settings. Ingest the catalog in the dedicated staging environment. Open a signed-in conversation and ask a policy question, the current price, a paid-order follow-up, and an ETA for a stale order. Check displayed evidence and verify that a second test account cannot open the conversation or obtain details from the first account. | Fixture verified. **Live embeddings, structured generation and function calls await a staging Gemini key.** |
+| Atlas Vector Search | Set `AI_VECTOR_BACKEND=atlas`, generate the index specification with `npm.cmd --prefix backend run ai:index-config`, create it on the staging collection, and wait for `READY`. Compare semantic results to standalone on the same catalog. Archive a staging document and confirm it disappears immediately from customer retrieval and subsequent citations. | Local persisted vectors and Atlas index definition validated. **Hosted search awaits an isolated Atlas deployment.** |
+
+For provider-specific setup, see [Maps Static configuration](https://developers.google.com/maps/documentation/maps-static/start), [Google driving durations](https://developers.google.com/maps/documentation/distance-matrix/distance-matrix), [Razorpay webhook verification](https://razorpay.com/docs/webhooks/validate-test/), and [Gemini text generation](https://ai.google.dev/gemini-api/docs/text-generation).
+
+From the repository root, use the staging-only values supplied by your credential manager and run the representative Gemini evaluation. The script creates and deletes a uniquely named scratch database. Set `AI_VECTOR_BACKEND=atlas` to also exercise Atlas index creation and vector queries in that database. Do not set `AI_EVAL_MONGO_URI` to a production cluster.
+
+```powershell
+npm.cmd --prefix backend run ai:evaluate -- --live --sample
+npm.cmd --prefix backend run bi:evaluate -- --live --sample
+npm.cmd --prefix backend run product:evaluate -- --live
+```
+
+Record generation and embedding models, dimension, sample size, retrieval metrics, citation and tool outcomes, latency and failures. Verify any missed or contradictory response against the expected evidence in the [customer evaluation cases](../backend/knowledge/evaluation.json) and [admin evaluation cases](../backend/knowledge/admin-evaluation.json).
+
+Phase 6 checked the configured [Gemini 3.5 Flash-Lite model](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and [Gemini embedding catalog](https://ai.google.dev/gemini-api/docs/embeddings). Live checks remain pending. Supply the following through staging configuration.
+
+- Set `GEMINI_API_KEY` and `AI_EVAL_MONGO_URI` for live evaluation. The MongoDB account needs access to the scratch databases that the scripts create and delete. Set `AI_VECTOR_BACKEND=atlas` and authorize vector index creation for hosted verification. Set the staging app's separate `DB_CONNECT`, then publish its catalogs with `npm.cmd --prefix backend run ai:ingest` and `npm.cmd --prefix backend run bi:ingest`. Use `npm.cmd --prefix backend run ai:index-config` for the application collection's index specification. Review supported, unanswerable, Hindi and Hinglish cases, plus an authorized branch inventory question.
+- Set `GOOGLE_MAPS_API` with Maps Static, Geocoding and the configured routing APIs. Record an assigned captain's staging route and compare the map and ETA before and after a location update. Check that general staging logs omit coordinates and provider keys.
+- Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to test-mode credentials. Supply `RAZORPAY_WEBHOOK_SECRET` and an HTTPS staging API origin with `/payments/webhook`. Complete a test checkout, interrupt the browser confirmation, replay the provider's signed webhook and download the receipt after reopening the order. Check both the stable receipt reference and the captured amount.
+
+Run [automated verification](../README.md#verification) first. Use test-mode transactions only and leave production databases untouched.

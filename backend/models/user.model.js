@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 
 const userSchema = new mongoose.Schema(
@@ -27,6 +26,7 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
+      select: false,
     },
     branch: {
       type: mongoose.Schema.Types.ObjectId,
@@ -46,10 +46,13 @@ const userSchema = new mongoose.Schema(
   },
 );
 
-userSchema.methods.generateAuthToken = function () {
-    const token = jwt.sign({ _id: this._id }, process.env.JWT_SECRET, { expiresIn: '24h' });
-    return token;
-}
+userSchema.set("toJSON", {
+  transform(doc, result) {
+    delete result.password;
+    delete result.socketId;
+    return result;
+  },
+});
 
 userSchema.methods.comparePassword = async function (password) {
     return await bcrypt.compare(password, this.password);
@@ -58,5 +61,9 @@ userSchema.methods.comparePassword = async function (password) {
 userSchema.statics.hashPassword = async function (password) {
     return await bcrypt.hash(password, 10);
 }
+
+userSchema.index({ createdAt: -1, _id: -1 });
+userSchema.index({ branch: 1, createdAt: -1, _id: -1 });
+userSchema.index({ "name.firstName": 1, "name.lastName": 1, _id: 1 });
 
 module.exports = mongoose.model("User", userSchema);

@@ -1,31 +1,24 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { API_URL, getToken, subscribeToToken } from "../api";
+import { SocketContext } from "./contexts";
 
-import React, { createContext, useEffect } from 'react';
-import { io } from 'socket.io-client';
+export default function SocketProvider({ children }) {
+  const token = useSyncExternalStore(subscribeToToken, getToken);
+  const [active, setActive] = useState(null);
 
-export const SocketContext = createContext();
+  useEffect(() => {
+    if (!token) return undefined;
+    let disposed = false;
+    let socket;
+    import("socket.io-client").then(({ io }) => {
+      if (disposed) return;
+      socket = io(API_URL, { auth: { token }, autoConnect: false });
+      setActive({ token, socket });
+      socket.connect();
+    }).catch(() => {});
+    return () => { disposed = true; socket?.disconnect(); };
+  }, [token]);
 
-const socket = io(`${import.meta.env.VITE_BASE_URL}`); // Replace with your server URL
-
-const SocketProvider = ({ children }) => {
-    useEffect(() => {
-        // Basic connection logic
-        socket.on('connect', () => {
-            console.log('Connected to server');
-        });
-
-        socket.on('disconnect', () => {
-            console.log('Disconnected from server');
-        });
-
-    }, []);
-
-
-
-    return (
-        <SocketContext.Provider value={{ socket }}>
-            {children}
-        </SocketContext.Provider>
-    );
-};
-
-export default SocketProvider;
+  const value = useMemo(() => ({ socket: active?.token === token ? active?.socket : undefined }), [active, token]);
+  return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
+}

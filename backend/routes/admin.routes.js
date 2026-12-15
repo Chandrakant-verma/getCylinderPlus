@@ -1,59 +1,44 @@
-const express = require("express");
-const { body } = require("express-validator");
-const router = express.Router();
+const { Router } = require("express");
+const User = require("../models/user.model");
+const Captain = require("../models/captain.model");
+const Branch = require("../models/branch.model");
+const records = require("../services/record-query.service");
+const operational = require("../services/operational-metrics.service");
+const history = require("../controllers/delivery-history.controller");
+const receipt = require("../services/receipt");
+const { param } = require("express-validator");
+const admins = require("../controllers/admin.controller");
+const { authAdmin, login, logout } = require("../middlewares/auth.middleware");
+const { handle, validate, text, loginValidation, limit, bearerOnly } = require("../middlewares/request.middleware");
 
-const adminController = require("../controllers/admin.controller");
-const { authAdmin } = require("../middlewares/auth.middleware");
+const router = Router();
+const loginLimit = limit(15, 15 * 60 * 1000);
+const analyticsLimit = limit(20, 60 * 1000, (req) => req.admin.id);
 
-// const registerValidation = [
-//   body("firstName").notEmpty().withMessage("firstName is required"),
-//   body("lastName").notEmpty().withMessage("lastName is required"),
-//   body("email").isEmail().withMessage("Valid email is required"),
-//   body("password")
-//     .isLength({ min: 3 })
-//     .withMessage("Password must be at least 3 characters"),
-//   body("address").notEmpty().withMessage("address is required"),
-//   body("contactNumber").notEmpty().withMessage("contactNumber is required"),
-// ];
-
-const branchValidation = [
-  body("branchName").notEmpty().withMessage("branchName is required"),
-  body("branchAddress").notEmpty().withMessage("branchAddress is required"),
-  body("contactNumber").notEmpty().withMessage("contactNumber is required"),
-];
-
-// router.post("/register", registerValidation, adminController.createAdmin);
-
-router.post(
-  "/login",
-  [
-    body("email").isEmail().withMessage("Please enter a valid email"),
-
-    body("password").notEmpty().withMessage("Password is required"),
-  ],
-  adminController.loginAdmin,
-);
-
-router.get("/profile", authAdmin, adminController.getAdminProfile);
-// router.put("/profile", authAdmin, adminController.updateAdminProfile);
-// router.delete("/delete", authAdmin, adminController.deleteAdmin);
-
-router.get("/users", authAdmin, adminController.getAllUsers);
-router.get("/captains", authAdmin, adminController.getAllCaptains);
-router.get("/orders", authAdmin, adminController.getAllOrders);
-router.get(
-  "/getBusinessInsights",
-  authAdmin,
-  adminController.getBusinessInsights,
-);
-router.post("/askAnalytics", authAdmin, adminController.askAnalytics);
-router.get("/setPrice", authAdmin, adminController.sePrice);
-
-router.post(
-  "/branches",
-  authAdmin,
-  branchValidation,
-  adminController.addBranch,
-);
+router.post("/login", loginLimit, loginValidation, validate, handle((req, res) => login(req, res, "admin")));
+router.use(authAdmin);
+router.get("/operations/metrics", (req, res) => res.json(require("../services/telemetry").metrics()));
+router.get("/profile", handle(admins.getAdminProfile));
+router.post("/logout", handle(logout));
+router.get("/users", handle(admins.getAllUsers));
+router.get("/captains", handle(admins.getAllCaptains));
+router.get("/orders", handle(admins.getAllOrders));
+router.get("/orders/page", handle(async (req, res) => res.json(await records.listOrders(req.query))));
+router.get("/orders/:orderId/receipt", param("orderId").isMongoId(), validate, handle(receipt.handler("pdf")));
+router.get("/orders/:orderId/receipt/details", param("orderId").isMongoId(), validate, handle(receipt.handler("json")));
+router.get("/orders/:orderId/history", param("orderId").isMongoId(), validate, handle(history.getHistory));
+router.get("/users/page", handle(async (req, res) => res.json(await records.listAccounts(User, req.query))));
+router.get("/captains/page", handle(async (req, res) => res.json(await records.listAccounts(Captain, req.query))));
+router.get("/branches/page", handle(async (req, res) => res.json(await records.listAccounts(Branch, req.query, { branchRecord: true }))));
+router.get("/dashboard", handle(async (req, res) => res.json(await operational.dashboard(req.query, req.admin))));
+router.get("/audit", handle(async (req, res) => res.json(await records.audit(req.query))));
+router.get("/metrics", handle(admins.getMetrics));
+router.get("/branches", handle(admins.getBranches));
+router.get("/price", handle(admins.getPrice));
+router.get("/getBusinessInsights", analyticsLimit, handle(admins.getBusinessInsights));
+router.post("/askAnalytics", analyticsLimit, text("question", 1000), validate, handle(admins.askAnalytics));
+router.post("/setPrice", handle(admins.setPrice));
+router.get("/setPrice", bearerOnly, handle(admins.setPrice));
+router.post("/branches", text("branchName"), text("branchAddress", 400), text("contactNumber", 40), validate, handle(admins.addBranch));
 
 module.exports = router;
