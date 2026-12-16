@@ -207,7 +207,7 @@
   .footer-content p { margin-top: 0.4rem; }
   .footer-content nav, .footer-content > div:last-child:not(:first-child) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.85rem; }
   .footer-content a:not(.brand) { color: var(--muted); font-size: 0.83rem; text-decoration: none; }
-  .auth-shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.91fr); min-height: 100svh; background: var(--surface); }
+  .auth-shell { min-height: 100svh; background: var(--surface); }
   .auth-content { padding: 0.92rem clamp(1rem, 4vw, 2.8rem) 1.6rem; }
   .auth-header { display: flex; align-items: center; justify-content: space-between; }
   .auth-main { width: min(100%, 28rem); margin-inline: auto; padding-block: clamp(1.6rem, 5.3vw, 4.5rem) 1.65rem; }
@@ -217,11 +217,6 @@
   .auth-form > .button[type="submit"] { width: 100%; }
   .location-action { margin-top: -0.45rem; }
   .auth-other { display: flex; gap: 0.85rem; flex-wrap: wrap; margin-top: 1.15rem; padding-top: 0.75rem; border-top: 1px solid var(--border); font-size: 0.84rem; }
-  .auth-story { min-width: 0; position: sticky; top: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; align-self: start; height: calc(100svh - 2rem); min-height: 30rem; margin: 1rem 1rem 1rem 0; border-radius: 1.45rem; overflow: hidden; background: #103b30; color: #f4fbf7; }
-  .auth-story img { width: 100%; height: 100%; object-fit: cover; object-position: 54% 38%; }
-  .auth-story-copy { padding: clamp(1.2rem, 3.15vw, 2.8rem); }
-  .auth-story-copy h2 { font-size: clamp(1.35rem, 2.65vw, 2.18rem); margin-block: 0.55rem 0.4rem; }
-  .auth-story-copy p { color: #dbede5; }
   .session-page { width: min(100% - 2rem, 29rem); margin: 8vh auto; display: grid; justify-items: start; gap: 1rem; }
   .session-page .card { width: 100%; }
   .portal { display: grid; grid-template-columns: var(--sidebar-size) minmax(0, 1fr); min-height: 100svh; }
@@ -344,8 +339,6 @@
     .benefits, .public-steps, .safety-section, .faq-layout { grid-template-columns: minmax(0, 1fr); gap: 0.68rem; }
     .benefits article, .benefits article:first-child { padding: 0.85rem 0.25rem; }
     .benefits article:not(:first-child) { border-left: 0; border-top: 1px solid var(--border); }
-    .auth-shell { display: block; }
-    .auth-story { display: none; }
     .page-heading { align-items: flex-start; flex-direction: column; }
     .dashboard-grid, .customer-summary, .customer-summary--active, .tracking-grid { grid-template-columns: minmax(0, 1fr); }
     .admin-metrics, .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

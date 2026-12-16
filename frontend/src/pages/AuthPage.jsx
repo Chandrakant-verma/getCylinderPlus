@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LocateFixed, ShieldCheck, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LocateFixed } from "lucide-react";
 import { Link, useLocation as useRouteLocation, useNavigate } from "react-router-dom";
 import { api, setToken } from "../api";
 import { useResource } from "../hooks/useResource";
@@ -103,6 +103,5 @@ export default function AuthPage({ portal, register = false }) {
         <nav className="auth-other" aria-label="Other portals">{Object.entries(names).filter(([id]) => id !== portal).map(([id, label]) => <Link to={`/${id}/login`} key={id}>{label} sign in</Link>)}</nav>
       </main>
     </div>
-    <aside className="auth-story" aria-label="About getCylinder+"><img src="/delivery-hero.webp" alt="" /><div className="auth-story-copy"><span className="tile-icon">{portal === "captains" ? <Truck /> : <ShieldCheck />}</span><h2>Every refill, accounted for.</h2><p>Booking, live delivery updates and verified payments in one place.</p></div></aside>
   </div>;
 }
