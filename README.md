@@ -12,57 +12,6 @@ Admins can reconcile and enable branch inventory, review stock movements and com
 
 Bookings are server-confirmed and progress through captain assignment, departure, arrival, handover verification and delivered or cancelled states. The existing status and payment fields remain compatible. See the [delivery state machine and API reference](docs/phase3-logistics.md).
 
-## Run locally
-
-Use Node.js 22.13 or newer and a running MongoDB server. The Phase 1 integration suite uses MongoDB 8.0.
-
-PowerShell, from the repository root.
-
-```powershell
-npm.cmd --prefix backend ci
-npm.cmd --prefix frontend ci
-```
-
-Use [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example) to create each app’s `.env` if needed. Generate a strong backend signing secret and keep provider secrets in backend configuration.
-
-```powershell
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
-
-| Setting | Purpose |
-| --- | --- |
-| `DB_CONNECT` | MongoDB connection URI. `MONGO_URI` is accepted as an alias. |
-| `JWT_SECRET` | JWT signing secret. Configure at least 32 characters in production. |
-| `PORT` and `CLIENT_URL` | Backend port and comma-separated HTTP and Socket.IO client origins. Local defaults are port 3000 and Vite ports 5173 and 4173. |
-| `CAPTAIN_SIGNUP_CODE` | Shared onboarding code for authorized captains. Set it to enable captain registration in production. |
-| `GOOGLE_MAPS_API` | Server credential for Geocoding, Distance Matrix driving durations and ETA, Places Autocomplete, Maps Static and the optional Directions overlay. |
-| `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` | Razorpay Checkout key ID and server credential. Use test-mode credentials for development. |
-| `RAZORPAY_WEBHOOK_SECRET` | Configure Razorpay `payment.captured` and `payment.failed` webhooks at `POST /payments/webhook`. This handles payments whose browser confirmation is interrupted. |
-| `GEMINI_API_KEY` and `GEMINI_MODEL` | Server-side Gemini credential and optional admin analytics model override. The default model is `gemini-3.5-flash-lite`. |
-| `GEMINI_ASSISTANT_MODEL`, `GEMINI_EMBEDDING_MODEL`, `AI_VECTOR_BACKEND` | Customer assistant generation model, embedding model, and local or Atlas retrieval. See the [assistant configuration](docs/phase4-ai-assistant.md#configuration). |
-| `AI_PROVIDER_RETRIES`, `DB_TELEMETRY`, `API_LOG_SLOW_MS` | Gemini retry, MongoDB command timing, and optional slow-request logging controls. |
-| `VITE_API_URL` | Browser-facing API and Socket.IO base URL. `VITE_BASE_URL` is accepted as an alias. |
-| `VITE_SUPPORT_EMAIL` and `VITE_SUPPORT_PHONE` | Optional public contact information shown on the landing page. |
-
-For the customer assistant and admin Intelligence, configure `GEMINI_API_KEY` and publish both initial catalogs once your database is running.
-
-```powershell
-npm.cmd --prefix backend run ai:ingest
-npm.cmd --prefix backend run bi:ingest
-```
-
-Open two terminals at the repository root.
-
-```powershell
-npm.cmd --prefix backend run dev
-```
-
-```powershell
-npm.cmd --prefix frontend run dev
-```
-
-Open `http://localhost:5173`. Use `/admins/login` for the admin portal, then open Intelligence at `/admins/analyze`. Deploy the Vite output from `frontend/dist` with a history fallback for client routes. The API exposes process liveness at `GET /live`, database readiness at `GET /ready` and the existing compatibility check at `GET /health`.
-
 ### Admin setup and upgrade
 
 Use the [local account and Maps setup guide](docs/local-account-setup.md) to provision or recover an admin, register or recover a captain, and configure the registration address lookup.
