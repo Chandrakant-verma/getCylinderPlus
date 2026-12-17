@@ -63,48 +63,9 @@ Booking an LPG cylinder traditionally involves phone calls, manual record keepin
 
 **Backend:** Node.js, Express.js, MongoDB, Mongoose, JWT, express-validator, Socket.IO, Razorpay SDK
 
-**AI:** HuggingFace Inference API (`Qwen/Qwen2.5-72B-Instruct`)
+**AI:** Gemini API (`Qwen/Qwen2.5-72B-Instruct`)
 
 **Maps:** Google Maps Platform (Geocoding, Distance Matrix, Places Autocomplete)
-
----
-
-##  Project Structure
-
-```
-getCylinder/
-│
-├── backend/
-│   ├── controllers/
-│   │   ├── admin.controller.js
-│   │   ├── captain.controller.js
-│   │   ├── user.controller.js
-│   │   ├── map.controller.js
-│   │   └── payment.controller.js
-│   ├── routes/
-│   │   ├── admin.routes.js
-│   │   ├── captain.routes.js
-│   │   ├── user.routes.js
-│   │   └── map.routes.js
-│   ├── models/
-│   │   ├── user.model.js
-│   │   ├── captain.model.js
-│   │   ├── admin.model.js
-│   │   ├── branch.model.js
-│   │   ├── order.model.js
-│   │   └── cylinder.model.js
-│   ├── middlewares/
-│   │   └── auth.middleware.js
-│   ├── services/
-│   ├── socket.js
-│   └── server.js
-│
-└── frontend/
-    └── src/
-        ├── pages/
-        ├── components/
-        └── App.jsx
-```
 
 ---
 
@@ -115,7 +76,7 @@ getCylinder/
 - MongoDB Atlas account
 - Razorpay account (test keys)
 - Google Maps API key
-- HuggingFace API key
+- Gemini API key
 
 ### Backend
 ```bash
@@ -127,31 +88,6 @@ npm install
 ```bash
 cd frontend
 npm install
-```
-
----
-
-##  Environment Variables
-
-### Backend `.env`
-```env
-PORT=5000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-
-RAZORPAY_KEY_ID=your_razorpay_key_id
-RAZORPAY_KEY_SECRET=your_razorpay_key_secret
-
-GOOGLE_MAPS_API=your_google_maps_api_key
-HUGGINGFACE_API_KEY=your_huggingface_api_key
-
-CLIENT_URL=http://localhost:5173
-```
-
-### Frontend `.env`
-```env
-VITE_API_URL=http://localhost:5000
-VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key
 ```
 
 ---
