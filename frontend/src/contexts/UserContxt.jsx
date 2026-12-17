@@ -1,7 +1,28 @@
-import { useState } from "react";
-import { UserDataContext } from "./contexts";
+import React, { createContext, useState } from "react";
 
-export default function UserContext({ children }) {
-  const [user, setUser] = useState(null);
-  return <UserDataContext.Provider value={{ user, setUser }}>{children}</UserDataContext.Provider>;
-}
+export const UserDataContext = createContext();
+
+const UserContext = ({ children }) => {
+  const [user, setUser] = useState({
+    name: {
+      firstName: "",
+      lastName: "",
+    },
+    email: "",
+    address: "",
+    contactNumber: "",
+    password: "",
+    branch: null,
+    order: null,
+  });
+
+  return (
+    <div>
+      <UserDataContext.Provider value={{ user, setUser }}>
+        {children}
+      </UserDataContext.Provider>
+    </div>
+  );
+};
+
+export default UserContext;

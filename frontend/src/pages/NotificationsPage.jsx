@@ -1,34 +1,73 @@
-import { useContext, useState } from "react";
-import { useOutletContext } from "react-router-dom";
-import { SocketContext } from "../contexts/contexts";
-import { NotificationList } from "../features/NotificationCenter";
-import { useResource } from "../hooks/useResource";
-import { Button, Card, PageHeader } from "../ui/Kit";
+import React, { useContext, useEffect, useState } from "react";
+import "./NotificationsPage.css";
+import { SocketContext } from "../contexts/SocketContext";
+import {MdNotificationsActive} from "react-icons/md";
 
-const events = ["notification:changed"];
-
-export default function NotificationsPage({ portal }) {
-  const center = useOutletContext();
+const NotificationsPage = () => {
   const { socket } = useContext(SocketContext);
-  const [pages, setPages] = useState([""]);
-  const cursor = pages.at(-1);
-  const { data, error, loading, refresh } = useResource(`/notifications?limit=12&before=${encodeURIComponent(cursor)}`, { socket, events });
+  const [activeMessage, setActiveMessage] = useState(false);
 
-  async function mark(id) {
-    if (await center.mark(id)) refresh();
-  }
+  useEffect(() => {
+    if (!socket) return;
 
-  return <>
-    <PageHeader title="Notifications" description={`${center.unread} unread · Your delivery and account updates`}>
-      <Button variant="secondary" disabled={!center.unread} onClick={() => mark()}>Mark all as read</Button>
-    </PageHeader>
-    <Card title="Notification history">
-      <NotificationList portal={portal} items={data?.notifications} loading={loading} error={error} mark={mark} />
-      {error && <Button variant="text" onClick={refresh}>Retry</Button>}
-      {(pages.length > 1 || data?.nextCursor) && <div className="pagination">
-        <Button variant="secondary" disabled={pages.length === 1 || loading} onClick={() => setPages((value) => value.slice(0, -1))}>Newer</Button>
-        <Button variant="secondary" disabled={!data?.nextCursor || loading} onClick={() => setPages((value) => [...value, data.nextCursor])}>Older</Button>
-      </div>}
-    </Card>
-  </>;
-}
+    const handleLocationUpdate = () => {
+      setActiveMessage(true);
+    };
+
+    const handleReached = () => {
+      setActiveMessage(false);
+    };
+
+    socket.on(
+      "locaton_update_from_captain_throught_server",
+      handleLocationUpdate,
+    );
+    socket.on("reached", handleReached);
+
+    return () => {
+      socket.off(
+        "locaton_update_from_captain_throught_server",
+        handleLocationUpdate,
+      );
+      socket.off("reached", handleReached);
+    };
+  }, [socket]);
+
+  return (
+    <div className="notifications-page">
+      <div className="notifications-overlay"></div>
+
+      <div className="notifications-content">
+        <div className="notifications-card">
+          {activeMessage ? (
+            <>
+              <div className="truck-icon">
+                <img
+                  src="https://res.cloudinary.com/dftacepnw/image/upload/v1781441948/edited-photo_komop5.png"
+                  alt="Truck"
+                />
+              </div>
+              <h1>Driver is on the way</h1>
+              <p>to track your order go to home page and click on the track order</p>
+            </>
+          ) : (
+            <>
+              
+              <div className="notification-icon">
+                <MdNotificationsActive size={50} />
+              </div>
+              <h1>No Notifications</h1>
+              <p>
+                You're all caught up.
+                <br />
+                New notifications will appear here.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default NotificationsPage;

@@ -1,123 +1,218 @@
-import { useContext, useState } from "react";
-import { ArrowRight, ClipboardList, MapPin, PackageCheck, Truck } from "lucide-react";
+import React, { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "../api";
-import { CaptainDataContext, SocketContext } from "../contexts/contexts";
-import { formatDate, formatMoney, orderId, orderStatus } from "../domain/orders";
-import { milestoneFor } from "../domain/delivery";
-import { StatusBadge } from "../features/DeliveryTimeline";
-import { orderColumns } from "../features/customer/orderColumns.jsx";
-import { usePagedRecords } from "../hooks/usePagedRecords";
-import { useResource } from "../hooks/useResource";
-import { ActionLink, Badge, Button, Card, DataTable, Empty, Metric, Notice, PageHeader, Pagination, Skeleton } from "../ui/Kit";
+import { CaptainDataContext } from "../contexts/CaptainContext";
+import { SocketContext } from "../contexts/SocketContext";
+import LiveTrackForCaptain from "../components/LiveTrackForCaptain";
+import Successful from "../components/Successful";
+import OrderReached from "../components/OrderReached";
+import WaitingPayment from "./CaptainWaitingPayment";
+import "./CaptainHome.css";
 
-const completedColumns = [...orderColumns,
-  { key: "paid", title: "Payment confirmed", render: (order) => formatDate(order.paidAt) },
-  { key: "duration", title: "Start to completion", render: (order) => {
-    const minutes = (new Date(order.deliveredAt || order.paidAt) - new Date(order.startedAt)) / 60000;
-    return order.startedAt && Number.isFinite(minutes) && minutes >= 0 ? `${Math.ceil(minutes)} min` : "Time not recorded";
-  } },
-];
-
-const events = ["delivery:updated", "order_made", "payment_completed"];
-
-function QueuePager({ lane, setPage }) {
-  const pager = lane?.pagination;
-  return pager?.pages > 1 ? <Pagination page={pager.page} pageCount={pager.pages} total={pager.total} pageSize={pager.pageSize} setPage={setPage} /> : null;
-}
-
-function DeliveryCard({ order, onClaim, busy, canClaim }) {
-  const status = orderStatus(order);
-  return <article className="delivery-card">
-    <div className="delivery-card-top"><strong>{orderId(order)}</strong><StatusBadge order={order} /></div>
-    <p className="address-inline"><MapPin size={18} />{order.shippingAddress}</p>
-    <div className="delivery-card-bottom"><strong>{formatMoney(order.totalAmount)}</strong>
-      {status === "reached" ? <ActionLink to={`/captains/waiting-payment?order=${order._id}`} variant="secondary">Check payment</ActionLink>
-        : status === "active" ? <ActionLink to={`/captains/live-track?order=${order._id}`}>{milestoneFor(order) === "CAPTAIN_ASSIGNED" ? "Open assigned delivery" : "Resume delivery"} <ArrowRight size={17} /></ActionLink>
-        : <Button busy={busy} disabled={!canClaim} onClick={() => onClaim(order._id)}>Accept delivery <ArrowRight size={17} /></Button>}
-    </div>
-  </article>;
-}
-
-export default function CaptainHome({ historyOnly = false }) {
+const CaptainHome = () => {
+  const { orders, setOrders } = useContext(CaptainDataContext);
   const { captain, setCaptain } = useContext(CaptainDataContext);
+  const { currentOrder, setCurrentOrder } = useContext(CaptainDataContext);
   const { socket } = useContext(SocketContext);
+  const { deliveryStage, setDeliveryStage } = useContext(CaptainDataContext);
   const navigate = useNavigate();
-  const [activePage, setActivePage] = useState(1);
-  const [availablePage, setAvailablePage] = useState(1);
-  const activeResource = useResource(historyOnly ? null : `/captains/assigned-orders/page?activePage=${activePage}&availablePage=${availablePage}`, { socket, events, interval: 20000 });
-  const history = usePagedRecords("/captains/history/page", { pageSize: historyOnly ? 12 : 5 }, { socket, events });
-  const [claim, setClaim] = useState(null);
-  const [availabilityBusy, setAvailabilityBusy] = useState(false);
-  const [actionError, setActionError] = useState(null);
-  const completed = history.data?.records ?? [];
-  const completedPager = history.data?.pagination;
-  const assignedLane = activeResource.data?.assigned;
-  const availableLane = activeResource.data?.available;
-  const active = assignedLane?.records ?? [];
-  const queue = availableLane?.records ?? [];
-  const available = captain?.acceptingDeliveries !== false;
-  const hasAssignments = Boolean(assignedLane?.pagination.total);
+  const [msg, setMsg] = useState();
 
-  async function toggleAvailability() {
-    setAvailabilityBusy(true);
-    setActionError(null);
+  console.log(deliveryStage, currentOrder);
+  const [loading, setLoading] = useState(true);
+
+  const fetchProfile = async () => {
     try {
-      const result = await api("/captains/availability", { method: "PATCH", body: { acceptingDeliveries: !available } });
-      setCaptain((account) => ({ ...account, ...result }));
+      const response = await fetch(
+        `${import.meta.env.VITE_BASE_URL}/captains/profile`,
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+        },
+      );
+
+      if (response.ok) {
+        const data = await response.json();
+        setCaptain(data.captain);
+      } else {
+        console.error("Failed to fetch captain profile");
+      }
     } catch (error) {
-      setActionError(error.message);
-    } finally {
-      setAvailabilityBusy(false);
+      console.error("Error fetching captain profile:", error);
     }
+  };
+
+  socket.on("order_made", (data) => {
+    setMsg(data.time);
+  });
+
+  useEffect(() => {
+    const fetchOrders = async () => {
+      try {
+        const response = await fetch(
+          `${import.meta.env.VITE_BASE_URL}/captains/assigned-orders`,
+          {
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem("token")}`,
+            },
+          },
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+
+          const orders = data.orders || [];
+
+          setOrders(orders);
+
+          const paymentPendingOrder = orders.find(
+            (order) =>
+              order.deliveryStatus === "reached" &&
+              order.paymentStatus === "pending",
+          );
+
+          if (paymentPendingOrder) {
+            setCurrentOrder(paymentPendingOrder);
+            setDeliveryStage("waiting-payment");
+          }
+        } else {
+          console.error("Failed to fetch assigned orders");
+        }
+      } catch (error) {
+        console.error("Error fetching orders:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchOrders();
+    fetchProfile();
+  }, [msg]);
+
+  useEffect(() => {
+    if (!captain?._id) return;
+
+    socket.emit("join", {
+      userId: captain._id,
+      userType: "captain",
+    });
+  }, [socket, captain]);
+
+  useEffect(() => {
+    socket.on("payment_completed", (data) => {
+      if (currentOrder && data.orderId === currentOrder._id) {
+        setDeliveryStage("successful");
+      }
+    });
+
+    return () => {
+      socket.off("payment_completed");
+    };
+  }, [socket, currentOrder]);
+
+  if (loading) {
+    return (
+      <div className="loading-page">
+        <div className="loading-card">
+          <div className="loading-icon">
+            <img
+              src="https://res.cloudinary.com/dftacepnw/image/upload/v1781441948/edited-photo_komop5.png"
+              alt="Loading"
+            />
+          </div>
+
+          <h2>Loading</h2>
+
+          <p>Please wait...</p>
+        </div>
+      </div>
+    );
   }
 
-  async function accept(id) {
-    setClaim(id);
-    setActionError(null);
-    try {
-      const { order } = await api(`/captains/orders/${id}/claim`, { method: "POST", body: { deferStart: true } });
-      navigate(`/captains/live-track?order=${order._id}`);
-    } catch (error) {
-      setActionError(error.message);
-      activeResource.refresh();
-    } finally {
-      setClaim(null);
-    }
-  }
+  return (
+    <div className="captain-home">
+      <div className="home-content">
+        {/* Header */}
+        <div className="home-header">
+          <h1 className="logo">
+            <span className="get">get</span>
+            <span className="cylinder">Cylinder</span>
+          </h1>
 
-  const activeCard = (<Card title="Active deliveries" description="Resume a delivery or check the customer’s payment.">
-    {activeResource.loading ? <Skeleton /> : active.length ? <div className="delivery-grid">{active.map((order) => <DeliveryCard key={order._id} order={order} />)}</div>
-      : <Empty icon={Truck} title="No active deliveries">Accepted deliveries will appear here.</Empty>}
-    <QueuePager lane={assignedLane} setPage={setActivePage} />
-  </Card>);
-  const queueCard = (<Card title="Available orders" description={available ? "Choose an available delivery from your branch." : "Resume availability before accepting a new delivery."}>
-    {activeResource.loading ? <Skeleton /> : queue.length ? <div className="delivery-grid">{queue.map((order) => <DeliveryCard key={order._id} order={order} onClaim={accept} busy={claim === order._id} canClaim={available && !claim} />)}</div>
-      : <Empty title="No deliveries are waiting" />}
-    <QueuePager lane={availableLane} setPage={setAvailablePage} />
-  </Card>);
+          <div className="captain-name">
+            Welcome, {captain?.name?.firstName || "Captain"}
+          </div>
+        </div>
 
-  if (historyOnly) return <><PageHeader title="Completed deliveries" description="Deliveries completed under your captain account." />
-    <Card title="Delivery history">{history.error && <Notice>{history.error.message}</Notice>}
-      {history.loading ? <Skeleton /> : <DataTable rows={completed} columns={completedColumns} pageSize={50} empty="No completed deliveries yet" />}
-    {completedPager?.pages > 1 && <Pagination page={completedPager.page} pageCount={completedPager.pages} setPage={history.setPage} total={completedPager.total} pageSize={completedPager.pageSize} />}</Card></>;
+  
 
-  return <><PageHeader eyebrow="Captain portal" title={`Deliveries for ${captain?.name?.firstName || "you"}`} description={captain?.branchName || "Your branch deliveries"}>
-    <Badge tone={available ? "success" : "neutral"}>{available ? "Accepting deliveries" : "Paused"}</Badge>
-    <Button variant="secondary" busy={availabilityBusy} onClick={toggleAvailability}>{available ? "Pause new deliveries" : "Accept new deliveries"}</Button>
-  </PageHeader>
-  {actionError && <Notice>{actionError}</Notice>}
-  {activeResource.error && <Notice action={<Button variant="text" onClick={activeResource.refresh}>Retry</Button>}>{activeResource.error.message}</Notice>}
-  <div className="metrics-grid">
-    <Metric icon={Truck} label="Active deliveries" value={assignedLane?.pagination.total ?? "—"} />
-    <Metric icon={ClipboardList} label="Available in branch" value={availableLane?.pagination.total ?? "—"} />
-    <Metric icon={PackageCheck} label="Completed deliveries" value={completedPager?.total ?? "—"} />
-  </div>
-  <div className="dashboard-grid captain-delivery-group">
-    {hasAssignments ? <>{activeCard}{queueCard}</> : <>{queueCard}{activeCard}</>}
-  </div>
-  <Card title="Recent completions" action={<ActionLink variant="text" to="/captains/history">View history <ArrowRight size={16} /></ActionLink>}>
-    {history.error && <Notice>{history.error.message}</Notice>}
-    {history.loading ? <Skeleton /> : <DataTable label="Recent deliveries" columns={orderColumns} rows={completed.slice(0, 5)} empty="No completed deliveries yet" />}
-  </Card></>;
-}
+        {/* Orders */}
+        <h2 className="orders-title">Orders Assigned To Your Branch</h2>
+
+        <div className="orders-grid">
+          {orders?.length > 0 ? (
+            orders.map((order) => (
+              <div className="order-card" key={order._id}>
+                <p>
+                  <strong>Order ID:</strong> {order._id}
+                </p>
+
+                <p>
+                  <strong>Customer:</strong>{" "}
+                  {typeof order.user === "object"
+                    ? `${order.user?.firstName || ""} ${
+                        order.user?.lastName || ""
+                      }`
+                    : order.user}
+                </p>
+
+                <p>
+                  <strong>Total Amount:</strong> ₹{order.totalAmount}
+                </p>
+
+                <p>
+                  <strong>Status:</strong> {order.deliveryStatus}
+                </p>
+
+                <p>
+                  <strong>Address:</strong> {order.shippingAddress}
+                </p>
+
+                {order.deliveryStatus === "reached" &&
+                order.paymentStatus === "pending" ? (
+                  <button
+                    className="deliver-btn"
+                    onClick={() => {
+                      setCurrentOrder(order);
+
+                      navigate("/captains/waiting-payment");
+                    }}
+                  >
+                    Check Payment
+                  </button>
+                ) : (
+                  <button
+                    className="deliver-btn"
+                    onClick={() => {
+                      setCurrentOrder(order);
+
+                      navigate("/captains/live-track");
+                    }}
+                  >
+                    Start Delivery
+                  </button>
+                )}
+              </div>
+            ))
+          ) : (
+            <div className="dashboard-card">
+              <p>No orders are currently assigned to your branch.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default CaptainHome;

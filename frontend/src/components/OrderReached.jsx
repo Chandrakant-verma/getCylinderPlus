@@ -1,48 +1,92 @@
-import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
-import { Navigate, useNavigate } from "react-router-dom";
-import { api } from "../api";
-import { milestoneFor } from "../domain/delivery";
-import { orderId, orderStatus } from "../domain/orders";
-import { useCaptainDelivery } from "../features/captain/useCaptainDelivery";
-import { ActionLink, Button, Card, Field, Notice, PageHeader, Skeleton } from "../ui/Kit";
+import { useState, useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import { CaptainDataContext } from "../contexts/CaptainContext";
+import { SocketContext } from "../contexts/SocketContext";
+import "./OrderReached.css";
 
-export default function OrderReached() {
-  const { id, order, loading, error } = useCaptainDelivery();
-  const navigate = useNavigate();
+const OrderReached = () => {
   const [otp, setOtp] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState(null);
+  const { currentOrder, setCurrentOrder } = useContext(CaptainDataContext);
+  const { deliveryStage, setDeliveryStage } = useContext(CaptainDataContext);
+  const { socket } = useContext(SocketContext);
+  const token = localStorage.getItem("token");
+  const navigate = useNavigate();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setFailure(null);
     try {
-      await api("/captains/verifyOtp", { method: "POST", body: { orderId: id, otp } });
-      navigate(`/captains/waiting-payment?order=${id}`, { replace: true });
-    } catch (error) {
-      setFailure(error.message);
-    } finally {
-      setBusy(false);
+      const res = await fetch(
+        `${import.meta.env.VITE_BASE_URL}/captains/verifyOtp`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            orderId: currentOrder._id,
+            otp,
+          }),
+        },
+      );
+
+      const data = await res.json();
+
+      // if (res.ok) {
+      //   setDeliveryStage("successful");
+      //   socket.emit('successfully delivered',{userId : currentOrder.user});
+
+      if (res.ok) {
+        socket.emit("otp_verified", {
+          userId: currentOrder.user,
+        });
+
+        alert("OTP verified successfully.");
+
+        navigate("/captains/home");
+      } else {
+        alert(data.message || "Failed to complete delivery");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Something went wrong");
     }
-  }
+  };
 
-  if (!id) return <Navigate to="/captains/home" replace />;
-  if (loading) return <Card><Skeleton label="Loading order" /></Card>;
-  if (error) return <Notice action={<ActionLink variant="text" to="/captains/home">Back</ActionLink>}>{error.message}</Notice>;
-  if (["reached", "delivered"].includes(orderStatus(order))) return <Navigate to={`/captains/waiting-payment?order=${id}`} replace />;
-  if (!["active", "pending"].includes(orderStatus(order))) return <Navigate to="/captains/home" replace />;
-  if (order.deliveryStage && milestoneFor(order) === "CAPTAIN_ASSIGNED") return <Navigate to={`/captains/live-track?order=${id}`} replace />;
+  return (
+    <div className="reached-container">
+      <div className="reached-card">
+        <h1 className="reached-logo">
+          <span className="get">get</span>
+          <span className="cylinder">Cylinder</span>
+        </h1>
 
-  return <><PageHeader title="Confirm handover" description={`Delivery ${orderId(order)}`} />
-    <Card className="focused-card" title="Verify the delivery code" description="Ask the customer for the six-digit code shown on their order.">
-      <form onSubmit={submit} className="form-stack">
-        <Field label="Delivery OTP" name="otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp}
-          onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} required />
-        {failure && <Notice>{failure}</Notice>}
-        <div className="actions"><Button type="submit" busy={busy} disabled={otp.length !== 6}><ShieldCheck size={18} /> Verify OTP</Button><ActionLink to={`/captains/live-track?order=${id}`} variant="text">Back to tracking</ActionLink></div>
-      </form>
-    </Card>
-  </>;
-}
+        <h2 className="reached-title">Complete Delivery</h2>
+
+        <p className="reached-subtitle">
+          Verify customer OTP and payment status.
+        </p>
+
+        <form onSubmit={handleSubmit}>
+          <div className="reached-field">
+            <label>Delivery OTP</label>
+
+            <input
+              type="text"
+              value={otp}
+              maxLength={6}
+              placeholder="Enter OTP"
+              onChange={(e) => setOtp(e.target.value)}
+            />
+          </div>
+
+          <button type="submit" className="complete-btn" disabled={!otp}>
+            Complete Delivery
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default OrderReached;

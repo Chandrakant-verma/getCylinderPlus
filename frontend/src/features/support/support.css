@@ -1,9 +1,0 @@
-.support-ticket-cell { display: grid; justify-items: start; }
-.support-ticket-cell .button { padding-inline: 0; text-align: left; }
-.support-detail { display: grid; gap: 0.85rem; }
-.support-thread { display: grid; gap: 0.58rem; max-height: 32rem; overflow-y: auto; }
-.support-thread article { display: grid; gap: 0.45rem; border: 1px solid var(--border); border-radius: 0.7rem; background: var(--page); padding: 0.75rem; overflow-wrap: anywhere; }
-.support-thread article[data-staff="true"] { background: var(--accent-wash); }
-.support-thread article > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; }
-.support-thread time, .support-thread small { color: var(--muted); font-size: 0.82rem; }
-.support-thread p { white-space: pre-wrap; }

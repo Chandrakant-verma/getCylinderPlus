@@ -1,118 +1,187 @@
-import { useContext, useEffect, useState } from "react";
-import { ExternalLink, Navigation, ShieldCheck } from "lucide-react";
-import { Navigate } from "react-router-dom";
-import { api } from "../api";
-import { CaptainDataContext, SocketContext } from "../contexts/contexts";
-import { orderId, orderStatus } from "../domain/orders";
-import { milestoneFor, milestones } from "../domain/delivery";
-import DeliveryTimeline, { StatusBadge } from "../features/DeliveryTimeline";
-import { useCaptainDelivery } from "../features/captain/useCaptainDelivery";
-import { useResource } from "../hooks/useResource";
-import { ActionLink, Button, Card, Notice, PageHeader, Skeleton } from "../ui/Kit";
-import DeliveryMap from "./DeliveryMap";
+import React, { useState, useEffect, useContext } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  LoadScript,
+  GoogleMap,
+  Marker,
+  DirectionsRenderer,
+} from "@react-google-maps/api";
 
-export default function LiveTrackForCaptain() {
-  const { captain } = useContext(CaptainDataContext);
+import { SocketContext } from "../contexts/SocketContext";
+import { CaptainDataContext } from "../contexts/CaptainContext";
+import "./LiveTrackForCaptain.css";
+
+const mapContainerStyle = {
+  width: "100%",
+  height: "600px",
+};
+
+const LiveTrackForCaptain = () => {
   const { socket } = useContext(SocketContext);
-  const { id, order, loading, error, refresh } = useCaptainDelivery();
-  const status = orderStatus(order);
-  const owned = Boolean(order && order.captain === captain?._id);
-  const current = milestoneFor(order);
-  const pending = owned && order.deliveryStatus === "pending";
-  const sharing = pending && ["OUT_FOR_DELIVERY", "ARRIVING_SOON"].includes(current);
-  const coords = useResource(pending ? `/maps/get-coordinates?address=${encodeURIComponent(order.shippingAddress)}` : null);
-  const [geo, setGeo] = useState(null);
-  const [action, setAction] = useState({});
-  const [connection, setConnection] = useState(socket.connected);
+  const { deliveryStage, setDeliveryStage } = useContext(CaptainDataContext);
+  const { currentOrder, setCurrentOrder } = useContext(CaptainDataContext);
+  const navigate = useNavigate();
+  const [captainLocation, setCaptainLocation] = useState(null);
+  const [userPosition, setUserPosition] = useState(null);
+  const [directions, setDirections] = useState(null);
+  const [icons, setIcons] = useState(null);
 
+  // Get customer coordinates
   useEffect(() => {
-    const online = () => setConnection(true);
-    const offline = () => setConnection(false);
-    socket.on("connect", online);
-    socket.on("disconnect", offline);
-    return () => {
-      socket.off("connect", online);
-      socket.off("disconnect", offline);
-    };
-  }, [socket]);
+    if (!currentOrder?.shippingAddress) return;
 
+    const fetchCoordinates = async () => {
+      try {
+        const res = await fetch(
+          `${import.meta.env.VITE_BASE_URL}/maps/get-coordinates?address=${encodeURIComponent(
+            currentOrder.shippingAddress,
+          )}`,
+          {
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem("token")}`,
+            },
+          },
+        );
+
+        const data = await res.json();
+
+        setUserPosition({
+          lat: Number(data.lat),
+          lng: Number(data.lng),
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    };
+
+    fetchCoordinates();
+  }, [currentOrder]);
+
+  // Get captain live location
   useEffect(() => {
-    if (!sharing || !connection || !navigator.geolocation) return undefined;
-    let latest;
-    let lastSent = 0;
-    let sampledAt = 0;
-    let refreshing = false;
-    let disposed = false;
-    const send = () => {
-      if (!latest || !socket.connected || Date.now() - sampledAt >= 25000) return;
-      socket.emit("location_update_from_captain_for_server", { orderId: id, locationData: latest });
-      lastSent = Date.now();
-    };
-    const fix = ({ coords }) => {
-      if (disposed) return;
-      latest = { lat: coords.latitude, lng: coords.longitude };
-      sampledAt = Date.now();
-      setGeo({ id, position: latest });
-      if (Date.now() - lastSent >= 8000) send();
-    };
-    const failed = () => {
-      if (disposed) return;
-      latest = undefined;
-      setGeo({ id, error: "Allow location access to share progress with the customer." });
-    };
-    const settings = { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 };
-    const watch = navigator.geolocation.watchPosition(fix, failed, settings);
-    const interval = setInterval(() => {
-      if (Date.now() - sampledAt < 20000) return send();
-      if (refreshing) return;
-      refreshing = true;
-      navigator.geolocation.getCurrentPosition((position) => { refreshing = false; fix(position); },
-        () => { refreshing = false; failed(); }, settings);
-    }, 10000);
-    return () => {
-      disposed = true;
-      clearInterval(interval);
-      navigator.geolocation.clearWatch(watch);
-    };
-  }, [sharing, connection, id, socket]);
+    if (!currentOrder?.user) return;
 
-  async function advance(next) {
-    setAction({ busy: next });
-    try {
-      await api(`/captains/orders/${id}/${next}`, { method: "POST" });
-      refresh();
-      setAction({});
-    } catch (error) {
-      refresh();
-      setAction({ error: error.message });
-    }
-  }
+    const updatePosition = () => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const locationData = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+          };
 
-  if (!id) return <Navigate to="/captains/home" replace />;
-  if (loading) return <Card><Skeleton label="Loading delivery" /></Card>;
-  if (error) return <Notice action={<ActionLink variant="text" to="/captains/home">Back to deliveries</ActionLink>}>{error.message}</Notice>;
-  if (["reached", "delivered"].includes(status)) return <Navigate to={`/captains/waiting-payment?order=${id}`} replace />;
-  if (owned && status === "cancelled") return <><PageHeader title="Cancelled delivery" /><Card title="Delivery history"><DeliveryTimeline order={order} portal="captains" /></Card></>;
-  if (!pending) return <Notice action={<ActionLink variant="text" to="/captains/home">Back to deliveries</ActionLink>}>This delivery is no longer assigned to you.</Notice>;
+          setCaptainLocation(locationData);
 
-  const position = sharing && geo?.id === id ? geo.position : undefined;
-  const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(order.shippingAddress)}&travelmode=driving`;
-  return <><PageHeader title="Navigate to customer" description={`Delivery ${orderId(order)} · ${milestones[current]}`}><StatusBadge order={order} /></PageHeader>
-    <div className="dashboard-grid tracking-grid">
-      <Card title="Delivery route" description={!sharing ? "Start this delivery when you are ready to leave." : !connection ? "Reconnecting to share your location." : position ? "Your location is being shared with the customer." : "Turn on location access to share your progress."}>
-        <p className="address-inline"><Navigation size={18} />{order.shippingAddress}</p>
-        <div className="actions mobile-critical">
-          {current === "CAPTAIN_ASSIGNED" && <Button busy={action.busy === "start"} onClick={() => advance("start")}>Start delivery</Button>}
-          {current === "OUT_FOR_DELIVERY" && <Button variant="secondary" busy={action.busy === "arriving"} onClick={() => advance("arriving")}>Mark arriving soon</Button>}
-          {sharing && <ActionLink to={`/captains/reached?order=${id}`}><ShieldCheck size={18} /> Reached customer</ActionLink>}
-          <a className="button button--secondary" href={mapsUrl} target="_blank" rel="noreferrer">Open directions <ExternalLink size={16} /></a>
-        </div>
-        {action.error && <Notice>{action.error}</Notice>}
-        {sharing && geo?.id === id && geo.error && <Notice>{geo.error}</Notice>}
-        {sharing && !navigator.geolocation && <Notice>Location sharing requires a secure browser connection.</Notice>}
-        {coords.error ? <Notice>{coords.error.message}</Notice> : <DeliveryMap orderId={id} customer={coords.data} captain={position} />}
-      </Card>
-      <Card title="Delivery progress"><DeliveryTimeline order={order} portal="captains" /></Card>
+          socket.emit(`location_update_from_captain_for_server`, {
+            userId: currentOrder.user,
+            locationData: locationData,
+          });
+        },
+        (err) => {
+          console.error("Geolocation error:", err);
+        },
+      );
+    };
+
+    updatePosition();
+
+    const interval = setInterval(updatePosition, 10000);
+
+    return () => clearInterval(interval);
+  }, [socket, currentOrder]);
+
+  // Create route
+  useEffect(() => {
+    if (!window.google) return;
+    if (!captainLocation) return;
+    if (!userPosition) return;
+
+    const directionsService = new window.google.maps.DirectionsService();
+
+    directionsService.route(
+      {
+        origin: captainLocation,
+        destination: userPosition,
+        travelMode: window.google.maps.TravelMode.DRIVING,
+      },
+      (result, status) => {
+        console.log("Directions status:", status);
+
+        if (status === "OK") {
+          setDirections(result);
+        }
+      },
+    );
+  }, [captainLocation, userPosition]);
+
+  return (
+    <div className="captain-tracking-page">
+      <div className="captain-tracking-header">
+        <h1 className="captain-tracking-logo">
+          <span className="get">get</span>
+          <span className="cylinder">Cylinder</span>
+        </h1>
+
+        <p>Navigate To Customer</p>
+      </div>
+
+      <div className="captain-map-container">
+        <LoadScript googleMapsApiKey={import.meta.env.VITE_GOOGLE_MAPS_API_KEY}>
+          {captainLocation && userPosition && (
+            <GoogleMap
+              mapContainerStyle={mapContainerStyle}
+              center={captainLocation}
+              zoom={15}
+              onLoad={() => {
+                setIcons({
+                  captain: {
+                    url: "https://res.cloudinary.com/dftacepnw/image/upload/v1781441948/edited-photo_komop5.png",
+
+                    scaledSize: new window.google.maps.Size(70, 70),
+                  },
+
+                  user: {
+                    url: "https://res.cloudinary.com/dftacepnw/image/upload/v1781459080/pngtree-3d-profile-icon-png-image_16279302-removebg-preview_upuiqp.png",
+
+                    scaledSize: new window.google.maps.Size(55, 55),
+                  },
+                });
+              }}
+            >
+              <Marker position={captainLocation} icon={icons?.captain} />
+
+              <Marker position={userPosition} icon={icons?.user} />
+
+              {directions && (
+                <DirectionsRenderer
+                  directions={directions}
+                  options={{
+                    suppressMarkers: true,
+
+                    polylineOptions: {
+                      strokeColor: "#2E7D32",
+                      strokeWeight: 7,
+                      strokeOpacity: 1,
+                    },
+                  }}
+                />
+              )}
+            </GoogleMap>
+          )}
+        </LoadScript>
+      </div>
+
+      <div className="reached-section">
+        <button
+          className="reached-btn"
+          onClick={() => {
+            navigate("/captains/reached");
+          }}
+        >
+          Reached Customer
+        </button>
+      </div>
     </div>
-  </>;
-}
+  );
+};
+
+export default LiveTrackForCaptain;

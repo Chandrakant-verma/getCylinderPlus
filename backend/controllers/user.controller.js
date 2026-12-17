@@ -1,159 +1,338 @@
-const { randomInt } = require("node:crypto");
-const Order = require("../models/order.model");
-const User = require("../models/user.model");
-const Branch = require("../models/branch.model");
-const maps = require("../services/maps.service");
-const { getCylinder, toPaise } = require("../services/pricing.service");
-const HttpError = require("../services/errors");
-const { issueToken, revokeSession } = require("../middlewares/auth.middleware");
-const { stage, transition } = require("../services/delivery.service");
-const { visible, completeBooking } = require("../services/booking-recovery");
-const { notifyBranch, notifyDelivery, accountRoom } = require("../socket");
+const { validationResult } = require("express-validator");
+const orderModel = require("../models/order.model");
+const userModel = require("../models/user.model");
+const branchModel = require("../models/branch.model");
+const mapController = require("./map.controller");
+const mapService = require("../services/maps.service");
+const cylinderModel = require("../models/cylinder.model");
+const crypto = require("crypto");
+const { sendMessageToSocketId } = require("../socket");
 
-const activeStatus = { $in: ["pending", "reached", "preparing"] };
+const razorpay = require("../controllers/payment.controller");
 
-async function registerUser(req, res) {
-  const { firstName, lastName, email, password, address, contactNumber } = req.body;
-  if (await User.exists({ email })) throw new HttpError(409, "User already exists");
-  const branch = await maps.getNearestBranch(address, await Branch.find().sort({ _id: 1 }));
-  const user = await User.create({
-    name: { firstName, lastName }, email, password: await User.hashPassword(password),
-    address, contactNumber, branch: branch._id,
+const captainModel = require("../models/captain.model");
+
+const registerUser = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+
+  const { firstName, lastName, email, password, address, contactNumber } =
+    req.body;
+
+  const isUserAlready = await userModel.findOne({ email });
+
+  if (isUserAlready) {
+    return res.status(400).json({ message: "User already exist" });
+  }
+
+  let nearestBranch = null;
+  let minDistance = Infinity;
+
+  const branches = await branchModel.find();
+
+  for (const branch of branches) {
+    const distanceData = await mapService.getDistanceTime(
+      address,
+      branch.branchAddress,
+    );
+
+    const distance = distanceData.distance.value; // meters
+
+    if (distance < minDistance) {
+      minDistance = distance;
+      nearestBranch = branch;
+    }
+  }
+
+  const hashedPassword = await userModel.hashPassword(password);
+
+  const user = await userModel.create({
+    name: {
+      firstName,
+      lastName,
+    },
+    email,
+    password: hashedPassword,
+    address,
+    contactNumber,
+    branch: nearestBranch._id,
   });
-  return res.status(201).json({ message: "Registration successful!", token: issueToken(user, "user"), user });
-}
 
-async function getUserProfile(req, res) {
-  const branch = await Branch.findById(req.user.branch).select("branchName");
-  return res.json({ ...req.user.toJSON(), branchName: branch?.branchName });
-}
+  const token = user.generateAuthToken();
 
-async function getPrice(req, res) {
-  const cylinder = await getCylinder();
-  if (toPaise(cylinder?.price) === null) throw new HttpError(404, "Cylinder price is unavailable");
-  return res.json({ price: cylinder.price });
-}
-
-function bookingResponse(res, order, replay = false) {
-  const payload = order.toObject();
-  delete payload.activeBooking;
-  delete payload.bookingRequestKey;
-  delete payload.inventoryDraftExpiresAt;
-  delete payload.events;
-  if (payload.deliveryStatus !== "pending") delete payload.deliveryOTP;
-  return res.status(replay ? 200 : 201).json({ message: "Order placed successfully", order: payload });
-}
-
-async function createBooking(req, res, shippingAddress) {
-  const user = req.user;
-  const bookingRequestKey = req.get("Idempotency-Key");
-  const prior = () => Order.findOne({ user: user._id, bookingRequestKey }).select("+deliveryOTP");
-  const replay = bookingRequestKey && await prior();
-  if (replay) return bookingResponse(res, await completeBooking(replay, req.app.get("io")), true);
-  if (await Order.exists({ user: user._id, deliveryStatus: activeStatus })) {
-    const duplicate = bookingRequestKey && await prior();
-    if (duplicate) return bookingResponse(res, await completeBooking(duplicate, req.app.get("io")), true);
-    throw new HttpError(409, "You already have an active order");
-  }
-  const cylinder = await getCylinder();
-  const price = toPaise(cylinder?.price);
-  if (price === null) throw new HttpError(409, "Cylinder price is unavailable");
-  const branch = shippingAddress === user.address
-    ? await Branch.findById(user.branch)
-    : await maps.getNearestBranch(shippingAddress, await Branch.find().sort({ _id: 1 }));
-  if (!branch) throw new HttpError(409, "No branch is available for this account");
-
-  let order;
-  try {
-    order = await Order.create({
-      user: user._id, totalAmount: price / 100, shippingAddress,
-      deliveryStatus: "preparing", paymentStatus: "pending", branch: branch._id,
-      deliveryOTP: String(randomInt(100000, 1000000)), activeBooking: user._id,
-      bookingRequestKey,
-    });
-  } catch (error) {
-    const duplicate = error.code === 11000 && bookingRequestKey && await prior();
-    if (duplicate) return bookingResponse(res, await completeBooking(duplicate, req.app.get("io")), true);
-    throw error;
-  }
-
-  return bookingResponse(res, await completeBooking(order, req.app.get("io")));
-}
-
-function makeOrder(req, res) {
-  return createBooking(req, res, req.body?.shippingAddress ?? req.user.address);
-}
-
-async function reorder(req, res) {
-  const original = await Order.findOne({ _id: req.params.orderId, user: req.user._id, deliveryStatus: visible });
-  if (!original) throw new HttpError(404, "Order not found");
-  if (!["cancelled", "delivered"].includes(original.deliveryStatus)) throw new HttpError(409, "Complete or cancel this booking before reordering");
-  return createBooking(req, res, req.user.address);
-}
-
-async function rateOrder(req, res) {
-  const scope = { _id: req.params.orderId, user: req.user._id };
-  const rating = { score: req.body.score, feedback: req.body.feedback, at: new Date() };
-  const saved = await Order.findOneAndUpdate({ ...scope, deliveryStatus: "delivered", rating: null }, {
-    $set: { rating },
+  res.status(201).json({
+    message: "Registration successful!",
+    token,
+    user,
   });
-  if (!saved) {
-    if (!await Order.exists(scope)) throw new HttpError(404, "Order not found");
-    throw new HttpError(409, "Only delivered orders can be rated once");
+};
+
+const loginUser = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
   }
-  return res.status(201).json({ rating });
-}
 
-async function getUserOrders(req, res) {
-  const orders = await Order.find({ user: req.user._id, deliveryStatus: visible }).select("+deliveryOTP").sort({ createdAt: -1, _id: -1 });
-  return res.json({ orders: orders.map((order) => {
-    const data = order.toObject();
-    if (data.deliveryStatus !== "pending") delete data.deliveryOTP;
-    return data;
-  }) });
-}
+  const { email, password } = req.body;
 
-async function getCurrentOrder(req, res) {
-  const query = { user: req.user._id, paymentStatus: "pending" };
-  const order = await Order.findOne({ ...query, deliveryStatus: "reached" }).sort({ createdAt: -1, _id: -1 })
-    || await Order.findOne({ ...query, deliveryStatus: "pending" }).sort({ createdAt: -1, _id: -1 }).select("+deliveryOTP");
-  return res.json({ order });
-}
+  const user = await userModel.findOne({ email }).select("+password");
 
-async function cancelOrder(req, res) {
-  const existing = await Order.findOne({ _id: req.params.orderId, user: req.user._id, deliveryStatus: visible });
-  if (!existing) throw new HttpError(404, "Order not found");
-  const { order, changed } = await transition(existing, stage.cancelled, { role: "user", id: req.user._id }, {
-    reason: req.body?.reason, idempotent: true,
-  });
-  if (changed) {
-    notifyBranch(req.app.get("io"), order.branch);
-    notifyDelivery(req.app.get("io"), order);
+  if (!user) {
+    return res.status(401).json({ message: "Invalid email or password" });
   }
-  return res.json({ message: changed ? "Order cancelled successfully" : "Order already cancelled", order });
-}
 
-async function getOtp(req, res) {
-  const order = await Order.findOne({
-    user: req.user._id, deliveryStatus: "pending", paymentStatus: "pending",
-    ...(req.query.orderId ? { _id: req.query.orderId } : {}),
-  }).select("+deliveryOTP").sort({ createdAt: -1, _id: -1 });
-  if (!order) throw new HttpError(404, "Pending order not found");
-  return res.json(order.deliveryOTP);
-}
+  const isMatch = await user.comparePassword(password);
 
-async function deleteUser(req, res) {
-  if (await Order.exists({ user: req.user._id, deliveryStatus: activeStatus })) {
-    throw new HttpError(409, "Resolve your active orders before deleting your account");
+  if (!isMatch) {
+    return res.status(401).json({ message: "Invalid email or password" });
   }
-  await require("../services/assistant/conversations").removeForOwner(req.user._id);
-  await User.deleteOne({ _id: req.user._id });
-  await revokeSession(req);
-  req.app.get("io")?.in(accountRoom("user", req.user.id)).disconnectSockets(true);
+
+  const token = user.generateAuthToken();
+
+  res.cookie("token", token);
+
+  res.status(200).json({ token, user });
+};
+
+const getUserProfile = async (req, res, next) => {
+  res.status(200).json(req.user);
+};
+
+const updateUserProfile = async (req, res, next) => {
+  // Logic to update user profile information
+};
+
+const logoutUser = async (req, res, next) => {
   res.clearCookie("token");
-  return res.json({ message: "Account deleted" });
-}
+  const token = req.cookies.token || req.headers.authorization.split(" ")[1];
+
+  // await blackListTokenModel.create({ token });
+
+  res.status(200).json({ message: "Logged out" });
+};
+
+const deleteUser = async (req, res, next) => {
+  // Logic to delete a user account
+};
+
+const makeOrder = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+
+  const { totalAmount, shippingAddress, branch } = req.body;
+
+  if (totalAmount == null || shippingAddress == null || branch == null) {
+    return res
+      .status(400)
+      .json({ message: "totalAmount , shippingAddress, branch are required" });
+  }
+
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+  const order = await orderModel.create({
+    user: req.user?._id,
+    totalAmount,
+    shippingAddress,
+    paymentStatus: "pending",
+    deliveryStatus: "pending",
+    deliveryOTP: otp,
+    branch,
+  });
+
+  res.status(201).json({ message: "Order placed successfully", order });
+};
+
+const getUserOrders = async (req, res, next) => {
+  const orders = await orderModel.find({ user: req.user._id });
+  res.status(200).json({ orders });
+};
+
+const cancelOrder = async (req, res, next) => {
+  const orderId = req.params.orderId;
+
+  const order = await orderModel.findOne({ _id: orderId, user: req.user._id });
+
+  if (!order) {
+    return res.status(404).json({ message: "Order not found" });
+  }
+
+  order.deliveryStatus = "cancelled";
+  await order.save();
+
+  res.status(200).json({ message: "Order cancelled successfully", order });
+};
+
+const getOtp = async (req, res, next) => {
+  const order = await orderModel.findOne({
+    user: req.user._id,
+    deliveryStatus: "pending",
+  });
+
+  if(!order){
+    res.status(404).json({message: "order not found at user controller in get otp mtlb is user se related koi order nahi hai and req.user ko print kr rh hu : "})
+  }
+
+  res.status(200).json(order.deliveryOTP);
+};
+
+const getPrice = async (req, res, next) => {
+  const cylinder = await cylinderModel.findOne();
+
+  if (!cylinder) {
+    return res.status(404).json({
+      message: "Cylinder not found",
+    });
+  }
+
+  res.status(200).json({
+    price: cylinder.price,
+  });
+};
+
+const getCurrentOrder = async (req, res) => {
+  const order = await orderModel.findOne({
+    user: req.user._id,
+    deliveryStatus: {
+      $in: ["pending", "reached"],
+    },
+  });
+
+  res.status(200).json({
+    success: true,
+    order,
+  });
+};
+
+const createPaymentOrder = async (req, res) => {
+  try {
+    const order = await orderModel.findOne({
+      user: req.user._id,
+      deliveryStatus: "reached",
+      paymentStatus: "pending",
+    });
+
+    if (!order) {
+      return res.status(404).json({
+        message: "No pending payment found",
+      });
+    }
+
+    const razorpayOrder = await razorpay.orders.create({
+      amount: order.totalAmount * 100,
+      currency: "INR",
+    });
+
+    order.razorpayOrderId = razorpayOrder.id;
+
+    await order.save();
+
+    res.status(200).json({
+      orderId: razorpayOrder.id,
+      amount: razorpayOrder.amount,
+      currency: razorpayOrder.currency,
+      key: process.env.RAZORPAY_KEY_ID,
+    });
+  } catch (err) {
+    console.log(err);
+
+    res.status(500).json({
+      message: "Payment order creation failed",
+    });
+  }
+};
+
+const verifyPayment = async (req, res) => {
+  try {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
+      req.body;
+
+    const generatedSignature = crypto
+      .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(razorpay_order_id + "|" + razorpay_payment_id)
+      .digest("hex");
+
+    if (generatedSignature !== razorpay_signature) {
+      return res.status(400).json({
+        message: "Invalid payment",
+      });
+    }
+
+    const order = await orderModel.findOne({
+      razorpayOrderId: razorpay_order_id,
+    });
+
+    if (!order) {
+      return res.status(404).json({
+        message: "Order not found",
+      });
+    }
+
+    order.paymentStatus = "paid";
+
+    order.deliveryStatus = "delivered";
+
+    order.razorpayPaymentId = razorpay_payment_id;
+
+    order.paidAt = new Date();
+
+    await order.save();
+
+    const captains = await captainModel.find({
+      branch: order.branch,
+    });
+
+    captains.forEach((captain) => {
+      if (captain.socketId) {
+        sendMessageToSocketId(captain.socketId, {
+          event: "payment_completed",
+          data: {
+            orderId: order._id,
+          },
+        });
+      }
+    });
+
+    const user = await userModel.findById(order.user);
+
+    if (user?.socketId) {
+      sendMessageToSocketId(user.socketId, {
+        event: "payment_completed",
+        data: {
+          orderId: order._id,
+          userId: order.user,
+        },
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+    });
+  } catch (err) {
+    console.log(err);
+
+    res.status(500).json({
+      message: "Verification failed",
+    });
+  }
+};
 
 module.exports = {
-  registerUser, getUserProfile, getPrice, makeOrder, getUserOrders, getCurrentOrder, cancelOrder, getOtp, deleteUser, reorder, rateOrder,
+  registerUser,
+  loginUser,
+  getUserProfile,
+  updateUserProfile,
+  logoutUser,
+  deleteUser,
+  makeOrder,
+  getUserOrders,
+  cancelOrder,
+  getOtp,
+  getPrice,
+  getCurrentOrder,
+  createPaymentOrder,
+  verifyPayment,
 };

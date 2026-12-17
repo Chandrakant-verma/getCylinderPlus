@@ -1,93 +1,152 @@
-const { Server } = require("socket.io");
-const mongoose = require("mongoose");
-const { clientOrigins } = require("./config");
-const { authenticate } = require("./middlewares/auth.middleware");
-const { receiveLocation, validPoint } = require("./services/live-tracking.service");
-const { currentStage } = require("./services/delivery.service");
+const socketIo = require("socket.io");
+const userModel = require("./models/user.model");
+const captainModel = require("./models/captain.model");
 
-function accountRoom(role, id) {
-  return `${role}:${id}`;
-}
-
-function branchRoom(id) {
-  return `branch:${id}`;
-}
-
-function notifyBranch(io, branch) {
-  io?.to(branchRoom(branch)).emit("order_made", { time: Date.now() });
-}
-
-function notifyCustomer(io, order, event) {
-  io?.to(accountRoom("user", order.user)).emit(event, { orderId: order._id, userId: order.user });
-}
-
-function notifyDelivery(io, order) {
-  const data = { orderId: order._id, milestone: currentStage(order) };
-  if (!io) return;
-  const rooms = [accountRoom("user", order.user)];
-  if (order.captain) rooms.push(accountRoom("captain", order.captain));
-  io.to(rooms).emit("delivery:updated", data);
-}
-
-function notifyPayment(io, order) {
-  notifyDelivery(io, order);
-  notifyCustomer(io, order, "payment_completed");
-  if (order.captain) {
-    io?.to(accountRoom("captain", order.captain)).emit("payment_completed", { orderId: order._id });
-  } else {
-    io?.to(branchRoom(order.branch)).emit("payment_completed", { orderId: order._id });
-  }
-  notifyBranch(io, order.branch);
-}
+let io;
 
 function initializeSocket(server) {
-  const origins = clientOrigins();
-  const io = new Server(server, {
-    cors: { origin: origins, credentials: true },
-    allowRequest: ({ headers }, done) => done(null, !headers.origin || origins.includes(headers.origin)),
-    maxHttpBufferSize: 8192,
-  });
-
-  io.use(async (socket, next) => {
-    try {
-      const token = socket.handshake.auth?.token;
-      const session = typeof token === "string" && await authenticate(token, ["user", "captain", "admin"]);
-      if (!session) return next(new Error("Unauthorized"));
-      socket.data.session = session;
-      return next();
-    } catch {
-      return next(new Error("Authentication unavailable"));
-    }
+  io = socketIo(server, {
+    cors: {
+      origin: "*",
+      methods: ["GET", "POST"],
+    },
   });
 
   io.on("connection", (socket) => {
-    require("./services/telemetry").socketConnected(socket);
-    const { account, role, sessionId, expiresAt } = socket.data.session;
-    socket.join([accountRoom(role, account.id), `session:${sessionId}`]);
-    if (role === "captain" && account.branch) socket.join(branchRoom(account.branch));
+    console.log(`Client connected: ${socket.id}`);
 
-    const expire = setTimeout(() => socket.disconnect(true), Math.max(0, expiresAt.getTime() - Date.now()));
-    socket.on("disconnect", () => clearTimeout(expire));
+    socket.on("join", async (data) => {
+      // console.log("JOIN RECEIVED:", data);
+      // console.log("SOCKET ID:", socket.id);
 
-    let lastLocation = 0;
-    socket.on("location_update_from_captain_for_server", async (data, callback) => {
-      const acknowledge = typeof callback === "function" ? callback : () => {};
-      const { orderId, locationData } = data ?? {};
-      if (role !== "captain" || !mongoose.isObjectIdOrHexString(orderId) || !validPoint(locationData)) {
-        return acknowledge({ accepted: false });
+      const { userId, userType } = data;
+
+      if (userType === "user") {
+        const updated = await userModel.findByIdAndUpdate(
+          userId,
+          { socketId: socket.id },
+          { new: true },
+        );
+
+        //console.log("USER UPDATED:", updated?.socketId);
       }
-      if (Date.now() - lastLocation < 1000) return acknowledge({ accepted: false });
-      lastLocation = Date.now();
 
-      try {
-        return acknowledge({ accepted: await receiveLocation(io, account, orderId, locationData) });
-      } catch {
-        return acknowledge({ accepted: false });
+      if (userType === "captain") {
+        const updated = await captainModel.findByIdAndUpdate(
+          userId,
+          { socketId: socket.id },
+          { new: true },
+        );
+
+        //console.log("CAPTAIN UPDATED:", updated?.socketId);
       }
     });
-  });
 
-  return io;
+    socket.on("location_update_from_captain_for_server", async (data) => {
+      const { userId, locationData } = data;
+
+      if (!locationData || !userId) {
+        return socket.emit("error", {
+          message: "Invalid location data from captain to server",
+        });
+      }
+
+      const user = await userModel.findById(userId);
+
+      if (!user?.socketId) return;
+
+      io.to(user.socketId).emit("locaton_update_from_captain_throught_server", {
+        userId,
+        locationData,
+      });
+    });
+
+    socket.on("successfully delivered", async (data) => {
+      const { userId } = data;
+
+      if (!userId) {
+        return socket.emit("error", {
+          message: "Invalid userId from captain ka current order",
+        });
+      }
+
+      const user = await userModel.findById(userId);
+
+      if (!user?.socketId) return;
+
+      io.to(user.socketId).emit("reached", {
+        userId,
+      });
+    });
+
+    socket.on("disconnect", () => {
+      //console.log(`Client disconnected: ${socket.id}`);
+    });
+
+    socket.on("order_made_from_user", async (data) => {
+      const { branch } = data;
+
+      if (!branch) {
+        return socket.emit("error", {
+          message: "invalid branch from user",
+        });
+      }
+
+      const captain = await captainModel.find({ branch: branch });
+
+      if (!captain) {
+        return;
+      }
+
+      captain.map(async (cap) => {
+        if (cap.socketId) {
+          io.to(cap.socketId).emit("order_made", { time: Date.now() });
+        }
+      });
+    });
+
+    socket.on("canceled_from_user", async (data) => {
+      const { branch } = data;
+
+      if (!branch) {
+        return socket.emit("error", {
+          message: "invalid branch from user",
+        });
+      }
+
+      const captain = await captainModel.find({ branch: branch });
+
+      if (!captain) {
+        return;
+      }
+
+      captain.map(async (cap) => {
+        if (cap.socketId) {
+          io.to(cap.socketId).emit("order_made", { time: Date.now() });
+        }
+      });
+    });
+
+    socket.on("otp_verified", async (data) => {
+      const { userId } = data;
+
+      const user = await userModel.findById(userId);
+
+      if (!user?.socketId) return;
+
+      io.to(user.socketId).emit("otp_verified");
+    });
+  });
 }
 
-module.exports = { initializeSocket, notifyBranch, notifyCustomer, notifyPayment, notifyDelivery, accountRoom };
+const sendMessageToSocketId = (socketId, messageObject) => {
+  //console.log(messageObject);
+
+  if (io) {
+    io.to(socketId).emit(messageObject.event, messageObject.data);
+  } else {
+    //console.log("Socket.io not initialized.");
+  }
+};
+
+module.exports = { initializeSocket, sendMessageToSocketId };
