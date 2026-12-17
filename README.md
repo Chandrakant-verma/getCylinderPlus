@@ -63,12 +63,17 @@ Booking an LPG cylinder traditionally involves phone calls, manual record keepin
 
 **Backend:** Node.js, Express.js, MongoDB, Mongoose, JWT, express-validator, Socket.IO, Razorpay SDK
 
+<<<<<<< HEAD
 **AI:** HuggingFace Inference API (`Qwen/Qwen2.5-72B-Instruct`)
+=======
+**AI:** Gemini API (`Qwen/Qwen2.5-72B-Instruct`)
+>>>>>>> 90d95d1eb5415cfbb364ec07dbea412752d9afdb
 
 **Maps:** Google Maps Platform (Geocoding, Distance Matrix, Places Autocomplete)
 
 ---
 
+<<<<<<< HEAD
 ##  Project Structure
 
 ```
@@ -127,10 +132,46 @@ npm install
 ```bash
 cd frontend
 npm install
+=======
+##  Installation
+
+### Prerequisites
+- Node.js (v18+)
+- MongoDB Atlas account
+- Razorpay account (test keys)
+- Google Maps API key
+- Gemini API key
+
+### Backend
+```bash
+cd backend
+npm install
+```
+
+### Frontend
+```bash
+cd frontend
+npm install
 ```
 
 ---
 
+##  Running the Project
+
+```bash
+# Backend
+cd backend
+npm run dev
+
+# Frontend
+cd frontend
+npm run dev
+>>>>>>> 90d95d1eb5415cfbb364ec07dbea412752d9afdb
+```
+
+---
+
+<<<<<<< HEAD
 ##  Environment Variables
 
 ### Backend `.env`
@@ -253,6 +294,91 @@ Registers a new user and auto-assigns the nearest branch.
 }
 ```
 
+=======
+##  High-Level Flow
+
+```
+User Registers
+      │
+      ▼
+Nearest Branch Auto-Assigned
+      │
+      ▼
+Book Cylinder Order (OTP generated)
+      │
+      ▼
+Captain (same branch) sees the order
+      │
+      ▼
+Live Tracking (Socket.IO)
+      │
+      ▼
+Captain Verifies Delivery OTP
+      │
+      ▼
+Razorpay Payment
+      │
+      ▼
+Payment Verified → Order Delivered
+      │
+      ▼
+Real-time notification to User & Captain
+```
+
+---
+
+##  Authentication
+
+All protected routes require a JWT, sent either as a cookie (`token`) or as a Bearer token:
+
+```
+Authorization: Bearer <token>
+```
+
+There are three separate auth middlewares: `authUser`, `authCaptain`, and `authAdmin`, each validating the token against the respective collection.
+
+---
+
+#  API Documentation
+
+Base URL: `http://localhost:5000`
+
+---
+
+##  User Routes — `/users`
+
+### `POST /users/register`
+Registers a new user and auto-assigns the nearest branch.
+
+**Request Body**
+```json
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john@example.com",
+  "password": "123456",
+  "address": "MG Road, Raipur",
+  "contactNumber": "9876543210"
+}
+```
+
+**Success Response — 201**
+```json
+{
+  "message": "Registration successful!",
+  "token": "eyJhbGciOiJIUzI1NiIs...",
+  "user": {
+    "_id": "66f1...",
+    "name": { "firstName": "John", "lastName": "Doe" },
+    "email": "john@example.com",
+    "address": "MG Road, Raipur",
+    "contactNumber": "9876543210",
+    "branch": "66f0..."
+  }
+}
+```
+
+>>>>>>> 90d95d1eb5415cfbb364ec07dbea412752d9afdb
 **Error — 400 (validation)**
 ```json
 {
