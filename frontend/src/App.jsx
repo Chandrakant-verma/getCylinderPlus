@@ -30,6 +30,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import LiveTrackForCaptain from "./components/LiveTrackForCaptain";
 import WaitingPayment from "./pages/CaptainWaitingPayment";
 import OrderReached from "./components/OrderReached";
+import NotificationToast from "./components/NotificationToast";
 
 import Payment from "./pages/Payment";
 
@@ -180,6 +181,7 @@ function App() {
         />
       </Routes>
       <BottomNavbar />
+      <NotificationToast />
     </div>
   );
 }

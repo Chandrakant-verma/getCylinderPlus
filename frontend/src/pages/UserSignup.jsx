@@ -2,6 +2,7 @@ import React, { useState, useContext } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { UserDataContext } from "../contexts/UserContxt";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./UserSignup.css";
 
 const UserSignup = () => {
@@ -17,6 +18,7 @@ const UserSignup = () => {
   const navigate = useNavigate();
 
   const { setUser } = useContext(UserDataContext);
+  const { setNotificationScope } = useContext(NotificationContext);
 
   const submitHandler = async (e) => {
     e.preventDefault();
@@ -49,6 +51,7 @@ const UserSignup = () => {
         setUser(data.user);
 
         localStorage.setItem("token", data.token);
+        setNotificationScope("user", data.user?._id || data.user?.email || email);
 
         navigate("/users/home");
       }

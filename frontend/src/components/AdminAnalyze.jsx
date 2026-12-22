@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./AdminAnalyze.css";
 
 const AdminAnalyze = () => {
   const [insights, setInsights] = useState("");
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
+  const { notify } = useContext(NotificationContext);
 
   const [loadingInsights, setLoadingInsights] =
     useState(false);
@@ -29,10 +31,13 @@ const AdminAnalyze = () => {
 
       const data = await response.json();
 
+      if (!response.ok) throw new Error(data.message || "Failed to generate insights");
+
       setInsights(data.insights);
+      notify("Insights ready", "Business insights were generated successfully.");
     } catch (err) {
       console.log(err);
-      alert("Failed to generate insights");
+      notify("Insights unavailable", err.message || "Failed to generate insights.", "error");
     } finally {
       setLoadingInsights(false);
     }
@@ -65,10 +70,13 @@ const AdminAnalyze = () => {
 
       const data = await response.json();
 
+      if (!response.ok) throw new Error(data.message || "Failed to get AI answer");
+
       setAnswer(data.answer);
+      notify("Answer ready", "Your analytics question was answered.");
     } catch (err) {
       console.log(err);
-      alert("Failed to get AI answer");
+      notify("Answer unavailable", err.message || "Failed to get AI answer.", "error");
     } finally {
       setLoadingQuestion(false);
     }

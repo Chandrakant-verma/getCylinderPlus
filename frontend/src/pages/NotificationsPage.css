@@ -69,6 +69,66 @@
         0 8px 40px rgba(0,0,0,.35);
 }
 
+.notifications-list-card {
+    max-width: 680px;
+    max-height: calc(100vh - 150px);
+    overflow-y: auto;
+    text-align: left;
+}
+
+.notifications-list-card > .notification-icon,
+.notifications-list-card > h1 {
+    text-align: center;
+}
+
+.notification-empty {
+    max-width: 440px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.notification-live-status {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 22px 0;
+    padding: 15px;
+    border: 1px solid rgba(180, 215, 107, .35);
+    border-radius: 14px;
+    background: rgba(154, 205, 50, .09);
+}
+
+.notification-live-status strong { color: #c8e48c; }
+.notification-live-status p { margin: 4px 0 0; font-size: .85rem; }
+.notification-live-status .truck-icon img { width: 56px; }
+.notification-feed { margin-top: 25px; }
+.notification-feed-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.notification-feed-heading h2 { margin: 0; color: #fff; font-size: 1.05rem; }
+.notification-feed-heading button { border: 0; background: transparent; color: #c4df82; font-size: .8rem; cursor: pointer; }
+.notification-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid rgba(255, 255, 255, .1);
+}
+.notification-item-mark {
+    flex: 0 0 25px;
+    width: 25px;
+    height: 25px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(168, 206, 88, .16);
+    color: #c4df82;
+    font-weight: 700;
+}
+.notification-item-error .notification-item-mark { color: #ff9292; background: rgba(255, 111, 111, .16); }
+.notification-item > div { min-width: 0; }
+.notification-item h3 { margin: 0 0 3px; color: #fff; font-size: .9rem; }
+.notification-item p { margin: 0; color: rgba(255, 255, 255, .72); font-size: .82rem; line-height: 1.5; }
+.notification-item time { display: block; margin-top: 6px; color: rgba(255, 255, 255, .45); font-size: .7rem; }
+
 .notification-icon {
   font-size: 50px;
   animation: ring 1.5s infinite;
@@ -111,6 +171,8 @@
     .notification-icon{
         font-size:3rem;
     }
+
+    .notifications-list-card { max-height: calc(100vh - 115px); }
 }
 
 .truck-icon img {

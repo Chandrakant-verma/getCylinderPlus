@@ -2,12 +2,14 @@ import React, { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { CaptainDataContext } from "../contexts/CaptainContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./CaptainProtectedWrapper.css"
 
 const CaptainProtectWrapper = ({ children }) => {
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const { captain, setCaptain } = useContext(CaptainDataContext);
+  const { setNotificationScope } = useContext(NotificationContext);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,11 +26,13 @@ const CaptainProtectWrapper = ({ children }) => {
       .then((response) => {
         if (response.status === 200) {
           setCaptain(response.data.captain);
+          setNotificationScope("captain", response.data.captain?._id || response.data.captain?.email);
           setIsLoading(false);
         }
       })
       .catch((err) => {
         localStorage.removeItem("token");
+        setNotificationScope(null, null);
         navigate("/captains/login");
       });
   }, [token]);

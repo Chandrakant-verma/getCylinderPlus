@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from "react";
 import { OrderDataContext } from "../contexts/OrderContext";
 import { UserDataContext } from "../contexts/UserContxt";
 import { SocketContext } from "../contexts/SocketContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./UserZeroActiveOrder.css";
 
 const UserZeroActiveOrder = () => {
@@ -11,6 +12,7 @@ const UserZeroActiveOrder = () => {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const { socket } = useContext(SocketContext);
+  const { notify } = useContext(NotificationContext);
 
   useEffect(() => {
   const getPrice = async () => {
@@ -40,8 +42,6 @@ const UserZeroActiveOrder = () => {
 
   const makeOrder = async () => {
     setError(null);
-
-    socket.emit("order_made_from_user", { branch: user.branch });
 
     if (!totalAmount || !user?.address) {
       setError("Please provide both total amount and shipping address.");
@@ -75,8 +75,11 @@ const UserZeroActiveOrder = () => {
       const data = await response.json();
       setOrder(data.order);
       setTotalAmount(null);
+      socket.emit("order_made_from_user", { branch: user.branch });
+      notify("Order placed", "Your cylinder order was created successfully.");
     } catch (err) {
       setError(err.message);
+      notify("Order not placed", err.message || "We couldn't create your order. Please try again.", "error");
     } finally {
       setLoading(false);
     }

@@ -3,14 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { OrderDataContext } from "../contexts/OrderContext";
 import { SocketContext } from "../contexts/SocketContext";
 import { UserDataContext } from "../contexts/UserContxt";
-import LiveTrack from "./LiveTrackForUser";
-import { Link } from "react-router-dom";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./UserManageOrder.css";
 
 const UserManageOrder = () => {
   const { socket } = useContext(SocketContext);
   const { order, setOrder } = useContext(OrderDataContext);
-  const { user, setUser} = useContext(UserDataContext);
+  const { user } = useContext(UserDataContext);
+  const { notify } = useContext(NotificationContext);
   const navigate = useNavigate();
 
   const handleTrackOrder = () => {
@@ -22,20 +22,29 @@ const UserManageOrder = () => {
   };
 
   const onCancelOrder = async () => {
-
-    const response = await fetch(
-      `${import.meta.env.VITE_BASE_URL}/users/orders/cancel/${order._id}`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_BASE_URL}/users/orders/cancel/${order._id}`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
         },
-      },
-    );
+      );
 
-    socket.emit("canceled_from_user", { branch: order.branch });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.message || "We couldn't cancel your order.");
+      }
 
-    setOrder([]);
+      socket.emit("canceled_from_user", { branch: order.branch });
+      notify("Order cancelled", "Your order was cancelled successfully.");
+      setOrder(null);
+    } catch (error) {
+      notify("Cancellation failed", error.message || "We couldn't cancel your order. Please try again.", "error");
+    }
+
   };
   return (
     <div className="manage-order-container">

@@ -1,411 +1,302 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
 
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
-    font-family:'Poppins',sans-serif;
+.admin-home-container,
+.admin-home-container * {
+    box-sizing: border-box;
+    font-family: 'Poppins', sans-serif;
 }
 
-.admin-home-container{
-    width:100%;
-    min-height:100vh;
-
-    background-image:url("https://res.cloudinary.com/dftacepnw/image/upload/v1781194699/ChatGPT_Image_Jun_11_2026_09_47_35_PM_nmyiov.png");
-    background-size:cover;
-    background-position:center;
-    background-repeat:no-repeat;
-
-    position:relative;
-
-    display:flex;
-    justify-content:center;
-    align-items:center;
-
-    padding:40px 20px 120px;
+.admin-home-container {
+    width: 100%;
+    min-height: 100vh;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: clamp(24px, 6vh, 64px) 20px 120px;
+    background: #10120e url("https://res.cloudinary.com/dftacepnw/image/upload/v1781194699/ChatGPT_Image_Jun_11_2026_09_47_35_PM_nmyiov.png") center / cover fixed no-repeat;
 }
 
-.admin-overlay{
-    position:absolute;
-    inset:0;
-
-    background:
-    linear-gradient(
-        to top,
-        rgba(0,0,0,.85),
-        rgba(0,0,0,.55),
-        rgba(0,0,0,.25)
-    );
-
-    backdrop-filter:blur(4px);
+.admin-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(7, 10, 7, .88), rgba(12, 16, 10, .68));
+    backdrop-filter: blur(4px);
 }
 
-.admin-content{
-    position:relative;
-    z-index:10;
-
-    width:100%;
-    max-width:950px;
-
-    background:rgba(255,255,255,.08);
-
-    backdrop-filter:blur(20px);
-    -webkit-backdrop-filter:blur(20px);
-
-    border:1px solid rgba(255,255,255,.12);
-
-    border-radius:24px;
-
-    padding:35px;
-
-    box-shadow:
-    0 8px 40px rgba(0,0,0,.35);
+.admin-content {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 1020px);
+    padding: clamp(24px, 4vw, 48px);
+    color: #fff;
+    background: rgba(22, 25, 20, .78);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, .13);
+    border-radius: 26px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .42);
 }
 
-.admin-header{
-    text-align:center;
-    margin-bottom:30px;
+.admin-header {
+    padding-bottom: 30px;
+    margin-bottom: 30px;
+    border-bottom: 1px solid rgba(255, 255, 255, .12);
 }
 
-.admin-header h1{
-    color:white;
-    font-size:2.4rem;
-    font-weight:700;
-
-    margin-bottom:10px;
+.admin-workspace {
+    position: relative;
+    width: 100%;
 }
 
-.admin-header p{
-    color:rgba(255,255,255,.75);
-    font-size:1rem;
+.admin-eyebrow {
+    margin: 0 0 8px;
+    color: #b4d76b;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .18em;
 }
 
-/* ===========================
-   MAIN BUTTONS
-=========================== */
-
-.admin-main-buttons{
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-    gap:16px;
-
-    margin-bottom:25px;
+.admin-header h1 {
+    margin: 0;
+    color: #fff;
+    font-size: clamp(1.8rem, 4vw, 2.75rem);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -.04em;
 }
 
-.admin-main-btn{
-    padding:16px;
-
-    border:none;
-    outline:none;
-
-    border-radius:16px;
-
-    background:rgba(255,255,255,.08);
-
-    color:white;
-
-    font-size:.95rem;
-    font-weight:600;
-
-    cursor:pointer;
-
-    transition:.3s ease;
-
-    border:1px solid rgba(255,255,255,.12);
+.admin-subtitle,
+.admin-section-heading > p,
+.admin-panel-heading > p {
+    margin: 10px 0 0;
+    color: rgba(255, 255, 255, .65);
+    font-size: .91rem;
+    line-height: 1.65;
 }
 
-.admin-main-btn:hover{
-    background:#9ACD32;
-    color:black;
-
-    transform:translateY(-3px);
-
-    box-shadow:
-    0 0 20px rgba(154,205,50,.35);
+.admin-section-heading,
+.admin-panel-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 18px;
 }
 
-/* ===========================
-   DASHBOARD LINKS CARD
-=========================== */
-
-.admin-actions-card{
-    display:grid;
-    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
-    gap:15px;
-
-    margin-bottom:25px;
+.admin-section-heading h2,
+.admin-panel-heading h2 {
+    margin: 0;
+    color: #fff;
+    font-size: 1.3rem;
+    font-weight: 600;
 }
 
-.dashboard-link{
-    text-decoration:none;
-
-    text-align:center;
-
-    padding:15px;
-
-    border-radius:16px;
-
-    background:rgba(255,255,255,.06);
-
-    border:1px solid rgba(255,255,255,.1);
-
-    color:white;
-    font-weight:600;
-
-    transition:.3s ease;
+.admin-section-heading > p,
+.admin-panel-heading > p {
+    max-width: 320px;
+    margin: 0;
+    text-align: right;
 }
 
-.dashboard-link:hover{
-    background:#9ACD32;
-
-    color:black;
-
-    transform:translateY(-3px);
-
-    box-shadow:
-    0 0 20px rgba(154,205,50,.35);
+.admin-main-buttons {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
 }
 
-/* ===========================
-   PRICE SECTION
-=========================== */
-
-.admin-price-card{
-    background:rgba(255,255,255,.05);
-
-    border:1px solid rgba(255,255,255,.1);
-
-    border-radius:20px;
-
-    padding:25px;
-
-    display:flex;
-    flex-direction:column;
-
-    gap:18px;
-
-    margin-bottom:20px;
+.admin-main-btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 88px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 17px;
+    background: rgba(255, 255, 255, .045);
+    color: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
 }
 
-.admin-price-card h2{
-    color:white;
-    text-align:center;
+.admin-main-btn:hover,
+.admin-main-btn.is-active {
+    transform: translateY(-2px);
+    border-color: rgba(180, 215, 107, .65);
+    background: rgba(154, 205, 50, .12);
 }
 
-.admin-price-card input{
-    width:100%;
-
-    padding:15px 18px;
-
-    border-radius:14px;
-
-    border:1px solid rgba(255,255,255,.15);
-
-    background:rgba(255,255,255,.06);
-
-    color:white;
-
-    outline:none;
+.admin-tool-number,
+.dashboard-link-index {
+    color: #b4d76b;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .08em;
 }
 
-.admin-price-card input:focus{
-    border-color:#9ACD32;
-
-    box-shadow:
-    0 0 15px rgba(154,205,50,.25);
+.admin-tool-copy {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
 }
 
-.admin-price-card button{
-    padding:15px;
-
-    border:none;
-    outline:none;
-
-    border-radius:999px;
-
-    background:#9ACD32;
-
-    color:black;
-
-    font-weight:700;
-
-    cursor:pointer;
-
-    transition:.3s ease;
+.admin-tool-copy strong {
+    font-size: .94rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
-.admin-price-card button:hover{
-    transform:translateY(-2px);
-
-    box-shadow:
-    0 0 25px rgba(154,205,50,.4);
+.admin-tool-copy small {
+    color: rgba(255, 255, 255, .58);
+    font-size: .76rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
 }
 
-/* ===========================
-   BRANCH FORM
-=========================== */
-
-.branch-form{
-    display:flex;
-    flex-direction:column;
-
-    gap:18px;
+.admin-tool-arrow {
+    color: rgba(255, 255, 255, .5);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .06em;
 }
 
-.branch-form h2{
-    color:white;
-    text-align:center;
+.admin-panel {
+    margin-top: 28px;
+    padding-top: 26px;
+    border-top: 1px solid rgba(255, 255, 255, .12);
 }
 
-.branch-form input{
-    width:100%;
-
-    padding:15px 18px;
-
-    border-radius:14px;
-
-    border:1px solid rgba(255,255,255,.15);
-
-    outline:none;
-
-    background:rgba(255,255,255,.06);
-
-    color:white;
+.admin-actions-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
 
-.branch-form input::placeholder{
-    color:rgba(255,255,255,.55);
+.admin-panel-heading {
+    grid-column: 1 / -1;
+    margin-bottom: 8px;
 }
 
-.branch-form input:focus{
-    border-color:#9ACD32;
-
-    box-shadow:
-    0 0 15px rgba(154,205,50,.25);
+.dashboard-link {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 60px;
+    padding: 14px 16px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 12px;
+    color: #fff;
+    background: rgba(255, 255, 255, .04);
+    text-decoration: none;
+    font-size: .9rem;
+    font-weight: 500;
+    transition: border-color .2s ease, background .2s ease;
 }
 
-/* ===========================
-   AUTOCOMPLETE
-=========================== */
+.dashboard-link > span:nth-child(2) { flex: 1; }
+.dashboard-link > span:last-child { color: #b4d76b; }
+.dashboard-link:hover { border-color: rgba(180, 215, 107, .55); background: rgba(154, 205, 50, .1); }
 
-.autocomplete-wrapper{
-    position:relative;
-    width:100%;
+.admin-price-card,
+.branch-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
 }
 
-.suggestions-box{
-    position:absolute;
+.admin-price-card .admin-panel-heading,
+.branch-form .admin-panel-heading { margin-bottom: 4px; }
+.admin-price-card .admin-field { max-width: 460px; }
+.admin-price-card > button { align-self: end; }
 
-    top:100%;
-    left:0;
-    right:0;
-
-    margin-top:8px;
-
-    max-height:220px;
-    overflow-y:auto;
-
-    background:rgba(20,20,20,.92);
-
-    backdrop-filter:blur(18px);
-
-    border-radius:18px;
-
-    border:1px solid rgba(255,255,255,.1);
-
-    box-shadow:
-    0 12px 40px rgba(0,0,0,.45);
-
-    z-index:999;
+.admin-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: rgba(255, 255, 255, .78);
+    font-size: .8rem;
+    font-weight: 500;
 }
 
-.suggestion-item{
-    padding:14px 18px;
-
-    color:white;
-
-    cursor:pointer;
-
-    transition:.25s ease;
-
-    border-bottom:1px solid rgba(255,255,255,.06);
+.admin-field input {
+    width: 100%;
+    min-height: 50px;
+    padding: 12px 15px;
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 11px;
+    outline: none;
+    background: rgba(0, 0, 0, .19);
+    color: #fff;
+    font-size: .88rem;
 }
 
-.suggestion-item:last-child{
-    border-bottom:none;
+.admin-field input::placeholder { color: rgba(255, 255, 255, .42); }
+.admin-field input:focus { border-color: #a8ce58; box-shadow: 0 0 0 3px rgba(154, 205, 50, .12); }
+
+.admin-price-card > button,
+.create-branch-btn {
+    min-height: 50px;
+    padding: 12px 18px;
+    border: 0;
+    border-radius: 11px;
+    background: #a8ce58;
+    color: #17200b;
+    font-size: .88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter .2s ease, transform .2s ease;
 }
 
-.suggestion-item:hover{
-    background:rgba(154,205,50,.25);
+.admin-price-card > button:hover,
+.create-branch-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.admin-price-card > button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.create-branch-btn { grid-column: 1 / -1; }
 
-    padding-left:24px;
+.autocomplete-wrapper { position: relative; width: 100%; }
+.suggestions-box {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 5;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 11px;
+    background: #1c2019;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, .35);
 }
 
-/* ===========================
-   CREATE BUTTON
-=========================== */
-
-.create-branch-btn{
-    width:100%;
-
-    padding:16px;
-
-    border:none;
-    outline:none;
-
-    border-radius:999px;
-
-    background:#9ACD32;
-
-    color:black;
-
-    font-size:1rem;
-    font-weight:700;
-
-    cursor:pointer;
-
-    transition:.3s ease;
+.suggestion-item {
+    padding: 12px 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, .06);
+    color: #fff;
+    font-size: .84rem;
+    cursor: pointer;
 }
 
-.create-branch-btn:hover{
-    transform:translateY(-2px);
+.suggestion-item:last-child { border-bottom: 0; }
+.suggestion-item:hover { background: rgba(154, 205, 50, .13); }
+.suggestions-box::-webkit-scrollbar { width: 6px; }
+.suggestions-box::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(180, 215, 107, .55); }
 
-    box-shadow:
-    0 0 25px rgba(154,205,50,.45);
+@media (max-width: 900px) {
+    .admin-home-container { padding: 24px 14px 100px; background-attachment: scroll; }
+    .admin-content { padding: 26px 20px; border-radius: 20px; }
+    .admin-main-btn { min-height: 82px; }
+    .admin-section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+    .admin-section-heading > p, .admin-panel-heading > p { text-align: left; }
 }
 
-/* ===========================
-   SCROLLBAR
-=========================== */
-
-.suggestions-box::-webkit-scrollbar{
-    width:6px;
-}
-
-.suggestions-box::-webkit-scrollbar-thumb{
-    background:rgba(154,205,50,.5);
-    border-radius:999px;
-}
-
-/* ===========================
-   MOBILE
-=========================== */
-
-@media(max-width:768px){
-
-    .admin-content{
-        padding:25px 18px;
-    }
-
-    .admin-header h1{
-        font-size:1.9rem;
-    }
-
-    .admin-main-buttons{
-        grid-template-columns:1fr;
-    }
-
-    .admin-actions-card{
-        grid-template-columns:1fr;
-    }
+@media (max-width: 520px) {
+    .admin-actions-card { grid-template-columns: 1fr; }
+    .admin-panel-heading { align-items: flex-start; flex-direction: column; gap: 5px; }
+    .admin-price-card .admin-field { max-width: none; }
+    .create-branch-btn { grid-column: auto; }
 }

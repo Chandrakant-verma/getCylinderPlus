@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import { UserDataContext } from "../contexts/UserContxt";
+import { NotificationContext } from "../contexts/notificationContext";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import "./UserProtectedWrapper.css"
@@ -8,6 +9,7 @@ const UserProtectWrapper = ({ children }) => {
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const { user, setUser } = useContext(UserDataContext);
+  const { setNotificationScope } = useContext(NotificationContext);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,12 +26,14 @@ const UserProtectWrapper = ({ children }) => {
       .then((response) => {
         if (response.status === 200) {
           setUser(response.data);
+          setNotificationScope("user", response.data?._id || response.data?.email);
           setIsLoading(false);
         }
       })
       .catch((err) => {
         console.log(err);
         localStorage.removeItem("token");
+        setNotificationScope(null, null);
         navigate("/users/login");
       });
   }, [token]);

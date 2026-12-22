@@ -1,12 +1,14 @@
 import { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { OrderDataContext } from "../contexts/OrderContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./Payment.css";
 
 const Payment = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { order, setOrder } = useContext(OrderDataContext);
+  const { notify } = useContext(NotificationContext);
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -30,7 +32,7 @@ const Payment = () => {
 
       const loaded = await loadRazorpayScript();
       if (!loaded) {
-        alert("Failed to load Razorpay. Check your internet connection.");
+        notify("Payment unavailable", "Payment checkout couldn't load. Check your connection and try again.", "error");
         return;
       }
 
@@ -47,7 +49,7 @@ const Payment = () => {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message);
+        notify("Payment not started", data.message || "We couldn't start the payment.", "error");
         return;
       }
 
@@ -62,43 +64,49 @@ const Payment = () => {
         description: "Cylinder Delivery Payment",
 
         handler: async function (response) {
-          const verifyRes = await fetch(
-            `${import.meta.env.VITE_BASE_URL}/users/verify`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${localStorage.getItem("token")}`,
+          try {
+            const verifyRes = await fetch(
+              `${import.meta.env.VITE_BASE_URL}/users/verify`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${localStorage.getItem("token")}`,
+                },
+                body: JSON.stringify(response),
               },
+            );
 
-              body: JSON.stringify(response),
-            },
-          );
+            const verifyData = await verifyRes.json();
 
-          const verifyData = await verifyRes.json();
-
-          if (verifyData.success) {
-            alert("Payment Successful");
-            setOrder(null);
-            navigate("/users/successful");
+            if (verifyRes.ok && verifyData.success) {
+              notify("Payment successful", "Your payment was confirmed successfully.");
+              setOrder(null);
+              navigate("/users/successful");
+            } else {
+              notify("Payment not confirmed", verifyData.message || "Payment verification failed. Please contact support if you were charged.", "error");
+            }
+          } catch {
+            notify("Payment not confirmed", "We couldn't verify the payment. Please contact support if you were charged.", "error");
           }
         },
       };
 
       if (!window.Razorpay) {
-        alert("Razorpay SDK not loaded");
+        notify("Payment unavailable", "Payment checkout couldn't load. Please try again.", "error");
         return;
       }
 
       const razorpay = new window.Razorpay(options);
 
       razorpay.on("payment.failed", function (response) {
-        alert("Payment failed");
+        notify("Payment failed", response.error?.description || "The payment was not completed. You can try again.", "error");
       });
 
       razorpay.open();
     } catch (err) {
       console.log(err);
+      notify("Payment failed", err.message || "Something went wrong while starting payment.", "error");
     } finally {
       setLoading(false);
     }

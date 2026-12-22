@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import { AdminDataContext } from "../contexts/AdminContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import "./AdminProtectedWrapper.css";
@@ -8,6 +9,7 @@ const AdminProtectedWrapper = ({ children }) => {
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const { setAdmin } = useContext(AdminDataContext);
+  const { setNotificationScope } = useContext(NotificationContext);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -26,12 +28,14 @@ const AdminProtectedWrapper = ({ children }) => {
       .then((response) => {
         if (response.status === 200) {
           setAdmin(response.data);
+          setNotificationScope("admin", response.data?._id || response.data?.email);
           setIsLoading(false);
         }
       })
       .catch((err) => {
         console.error(err);
         localStorage.removeItem("token");
+        setNotificationScope(null, null);
         navigate("admins/login");
       });
   }, [token]);

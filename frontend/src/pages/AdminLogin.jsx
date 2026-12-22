@@ -4,6 +4,7 @@ import axios from "axios";
 
 import "./UserLogin.css";
 import { AdminDataContext } from "../contexts/AdminContext";
+import { NotificationContext } from "../contexts/notificationContext";
 
 const AdminLogin = () => {
   const [email, setEmail] = useState("");
@@ -11,6 +12,7 @@ const AdminLogin = () => {
   const [errors, setErrors] = useState({});
 
   const { setAdmin } = useContext(AdminDataContext);
+  const { setNotificationScope } = useContext(NotificationContext);
   const navigate = useNavigate();
 
   const submitHandler = async (e) => {
@@ -32,6 +34,7 @@ const AdminLogin = () => {
 
         setAdmin(data.admin);
         localStorage.setItem("token", data.token);
+        setNotificationScope("admin", data.admin?._id || data.admin?.email || email);
         console.log("admin home jane bola hai admin login ne");
         navigate("/admins/home");
       }

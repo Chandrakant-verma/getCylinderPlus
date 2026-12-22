@@ -1,12 +1,15 @@
-import React from "react";
+import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./ProfileCard.css";
 
 const ProfileCard = ({ name, email, address, contactNumber, branch, role }) => {
   const navigate = useNavigate();
+  const { setNotificationScope } = useContext(NotificationContext);
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    setNotificationScope(null, null);
 
     if (role === "User") {
       navigate("/users/login");

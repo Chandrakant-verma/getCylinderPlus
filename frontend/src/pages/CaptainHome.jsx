@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CaptainDataContext } from "../contexts/CaptainContext";
 import { SocketContext } from "../contexts/SocketContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import LiveTrackForCaptain from "../components/LiveTrackForCaptain";
 import Successful from "../components/Successful";
 import OrderReached from "../components/OrderReached";
@@ -13,6 +14,7 @@ const CaptainHome = () => {
   const { captain, setCaptain } = useContext(CaptainDataContext);
   const { currentOrder, setCurrentOrder } = useContext(CaptainDataContext);
   const { socket } = useContext(SocketContext);
+  const { notify } = useContext(NotificationContext);
   const { deliveryStage, setDeliveryStage } = useContext(CaptainDataContext);
   const navigate = useNavigate();
   const [msg, setMsg] = useState();
@@ -42,9 +44,20 @@ const CaptainHome = () => {
     }
   };
 
-  socket.on("order_made", (data) => {
-    setMsg(data.time);
-  });
+  useEffect(() => {
+    if (!socket) return undefined;
+
+    const handleBranchOrderUpdate = (data) => {
+      setMsg(data.time);
+      notify(
+        "Branch order activity",
+        "An order was placed or updated for your branch. Check your dashboard for details.",
+      );
+    };
+
+    socket.on("order_made", handleBranchOrderUpdate);
+    return () => socket.off("order_made", handleBranchOrderUpdate);
+  }, [socket, notify]);
 
   useEffect(() => {
     const fetchOrders = async () => {
@@ -102,13 +115,14 @@ const CaptainHome = () => {
     socket.on("payment_completed", (data) => {
       if (currentOrder && data.orderId === currentOrder._id) {
         setDeliveryStage("successful");
+        notify("Payment confirmed", "The customer completed payment for this delivery.");
       }
     });
 
     return () => {
       socket.off("payment_completed");
     };
-  }, [socket, currentOrder]);
+  }, [socket, currentOrder, notify]);
 
   if (loading) {
     return (

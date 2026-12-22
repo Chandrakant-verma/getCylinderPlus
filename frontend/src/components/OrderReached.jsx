@@ -2,6 +2,7 @@ import { useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { CaptainDataContext } from "../contexts/CaptainContext";
 import { SocketContext } from "../contexts/SocketContext";
+import { NotificationContext } from "../contexts/notificationContext";
 import "./OrderReached.css";
 
 const OrderReached = () => {
@@ -9,6 +10,7 @@ const OrderReached = () => {
   const { currentOrder, setCurrentOrder } = useContext(CaptainDataContext);
   const { deliveryStage, setDeliveryStage } = useContext(CaptainDataContext);
   const { socket } = useContext(SocketContext);
+  const { notify } = useContext(NotificationContext);
   const token = localStorage.getItem("token");
   const navigate = useNavigate();
   const handleSubmit = async (e) => {
@@ -41,15 +43,15 @@ const OrderReached = () => {
           userId: currentOrder.user,
         });
 
-        alert("OTP verified successfully.");
+        notify("Delivery OTP verified", "The customer OTP was accepted. Waiting for payment.");
 
         navigate("/captains/home");
       } else {
-        alert(data.message || "Failed to complete delivery");
+        notify("OTP not verified", data.message || "Failed to complete delivery.", "error");
       }
     } catch (err) {
       console.error(err);
-      alert("Something went wrong");
+      notify("Delivery update failed", "Something went wrong. Please try again.", "error");
     }
   };
 

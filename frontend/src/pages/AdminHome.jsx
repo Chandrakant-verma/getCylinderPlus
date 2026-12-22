@@ -3,9 +3,11 @@ import axios from "axios";
 import { AdminDataContext } from "../contexts/AdminContext";
 import "./AdminHome.css";
 import { Link } from "react-router-dom";
+import { NotificationContext } from "../contexts/notificationContext";
 
 const AdminHome = () => {
   const { admin } = useContext(AdminDataContext);
+  const { notify } = useContext(NotificationContext);
 
   const [branchName, setBranchName] = useState("");
   const [branchAddress, setBranchAddress] = useState("");
@@ -55,8 +57,10 @@ const AdminHome = () => {
 
       // console.log(response.data);
       setNewPrice("");
+      notify("Price updated", "The cylinder price was updated successfully.");
     } catch (err) {
       console.log(err.response?.data || err.message);
+      notify("Price not updated", err.response?.data?.message || "We couldn't update the cylinder price.", "error");
     }
   };
 
@@ -78,7 +82,7 @@ const AdminHome = () => {
         },
       );
 
-      alert("Branch Created Successfully");
+      notify("Branch created", "The new branch was added successfully.");
 
       setBranchName("");
       setBranchAddress("");
@@ -86,7 +90,7 @@ const AdminHome = () => {
       setSuggestions([]);
     } catch (err) {
       console.log(err);
-      alert("Failed to create branch");
+      notify("Branch not created", err.response?.data?.message || "We couldn't create the branch.", "error");
     }
   };
 
@@ -95,129 +99,200 @@ const AdminHome = () => {
       <div className="admin-overlay"></div>
 
       <div className="admin-content">
-        <div className="admin-header">
-          <h1>
-            Welcome {admin?.name?.firstName} {admin?.name?.lastName}
-          </h1>
-
-          <p>Manage Branches, Captains and Orders</p>
-        </div>
-
-        <div className="admin-main-buttons">
-          <button
-            className="admin-main-btn"
-            onClick={() =>
-              setActiveSection(activeSection === "insights" ? null : "insights")
-            }
-          >
-            Dashboard Insights
-          </button>
-
-          <button
-            className="admin-main-btn"
-            onClick={() =>
-              setActiveSection(activeSection === "price" ? null : "price")
-            }
-          >
-            Update Cylinder Price
-          </button>
-
-          <button
-            className="admin-main-btn"
-            onClick={() =>
-              setActiveSection(activeSection === "branch" ? null : "branch")
-            }
-          >
-            Add New Branch
-          </button>
-        </div>
-
-        {activeSection === "insights" && (
-          <div className="admin-actions-card">
-            <Link to="/admins/usersList" className="dashboard-link">
-              See Users
-            </Link>
-
-            <Link to="/admins/captainsList" className="dashboard-link">
-              See Captains
-            </Link>
-
-            <Link to="/admins/ordersList" className="dashboard-link">
-              See Orders
-            </Link>
-
-            <Link to="/admins/analyze" className="dashboard-link">
-              Analyze Data
-            </Link>
+        <header className="admin-header">
+          <div>
+            <p className="admin-eyebrow">ADMINISTRATION</p>
+            <h1>
+              Welcome, {admin?.name?.firstName} {admin?.name?.lastName}
+            </h1>
+            <p className="admin-subtitle">
+              Manage your branches, people, orders and pricing from one place.
+            </p>
           </div>
-        )}
+        </header>
 
-        {activeSection === "price" && (
-          <div className="admin-price-card">
-            <h2>Change Cylinder Price</h2>
-
-            <input
-              type="number"
-              placeholder="Enter new cylinder price"
-              value={newPrice}
-              onChange={(e) => setNewPrice(e.target.value)}
-            />
-
-            <button onClick={updatePrice}>Update Price</button>
-          </div>
-        )}
-
-        {activeSection === "branch" && (
-          <form className="branch-form" onSubmit={createBranch}>
-            <h2>Add New Branch</h2>
-
-            <input
-              type="text"
-              placeholder="Branch Name"
-              value={branchName}
-              onChange={(e) => setBranchName(e.target.value)}
-              required
-            />
-
-            <div className="autocomplete-wrapper">
-              <input
-                type="text"
-                placeholder="Branch Address"
-                value={branchAddress}
-                onChange={(e) => fetchSuggestions(e.target.value)}
-                required
-              />
-
-              {suggestions.length > 0 && (
-                <div className="suggestions-box">
-                  {suggestions.map((item, index) => (
-                    <div
-                      key={index}
-                      className="suggestion-item"
-                      onClick={() => {
-                        setBranchAddress(item);
-                        setSuggestions([]);
-                      }}
-                    >
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              )}
+        <section className="admin-workspace" aria-labelledby="admin-tools-title">
+          <div className="admin-section-heading">
+            <div>
+              <p className="admin-eyebrow">WORKSPACE</p>
+              <h2 id="admin-tools-title">Admin tools</h2>
             </div>
+            <p>Choose an area to get started.</p>
+          </div>
 
-            <input
-              type="text"
-              placeholder="Contact Number"
-              value={contactNumber}
-              onChange={(e) => setContactNumber(e.target.value)}
-              required
-            />
-
-            <button type="submit" className="create-branch-btn">
-              Create Branch
+          <div className="admin-main-buttons">
+            <button
+              className={`admin-main-btn ${activeSection === "insights" ? "is-active" : ""}`}
+              aria-expanded={activeSection === "insights"}
+              onClick={() =>
+                setActiveSection(activeSection === "insights" ? null : "insights")
+              }
+            >
+              <span className="admin-tool-number">01</span>
+              <span className="admin-tool-copy">
+                <strong>Dashboard insights</strong>
+                <small>People, orders and reports</small>
+              </span>
+              <span className="admin-tool-arrow" aria-hidden="true">Open</span>
             </button>
-          </form>
+
+            <button
+              className={`admin-main-btn ${activeSection === "price" ? "is-active" : ""}`}
+              aria-expanded={activeSection === "price"}
+              onClick={() =>
+                setActiveSection(activeSection === "price" ? null : "price")
+              }
+            >
+              <span className="admin-tool-number">02</span>
+              <span className="admin-tool-copy">
+                <strong>Cylinder pricing</strong>
+                <small>Update the current price</small>
+              </span>
+              <span className="admin-tool-arrow" aria-hidden="true">Open</span>
+            </button>
+
+            <button
+              className={`admin-main-btn ${activeSection === "branch" ? "is-active" : ""}`}
+              aria-expanded={activeSection === "branch"}
+              onClick={() =>
+                setActiveSection(activeSection === "branch" ? null : "branch")
+              }
+            >
+              <span className="admin-tool-number">03</span>
+              <span className="admin-tool-copy">
+                <strong>Branch management</strong>
+                <small>Add a new service location</small>
+              </span>
+              <span className="admin-tool-arrow" aria-hidden="true">Open</span>
+            </button>
+          </div>
+        </section>
+
+        {activeSection && (
+          <section className="admin-panel" aria-live="polite">
+            {activeSection === "insights" && (
+              <div className="admin-actions-card">
+                <div className="admin-panel-heading">
+                  <div>
+                    <p className="admin-eyebrow">OVERVIEW</p>
+                    <h2>Dashboard insights</h2>
+                  </div>
+                  <p>Open a section to review and manage your operation.</p>
+                </div>
+                <Link to="/admins/usersList" className="dashboard-link">
+                  <span className="dashboard-link-index">01</span>
+                  <span>Users</span><span aria-hidden="true">&gt;</span>
+                </Link>
+                <Link to="/admins/captainsList" className="dashboard-link">
+                  <span className="dashboard-link-index">02</span>
+                  <span>Captains</span><span aria-hidden="true">&gt;</span>
+                </Link>
+                <Link to="/admins/ordersList" className="dashboard-link">
+                  <span className="dashboard-link-index">03</span>
+                  <span>Orders</span><span aria-hidden="true">&gt;</span>
+                </Link>
+                <Link to="/admins/analyze" className="dashboard-link">
+                  <span className="dashboard-link-index">04</span>
+                  <span>Analyze data</span><span aria-hidden="true">&gt;</span>
+                </Link>
+              </div>
+            )}
+
+            {activeSection === "price" && (
+              <div className="admin-price-card">
+                <div className="admin-panel-heading">
+                  <div>
+                    <p className="admin-eyebrow">PRICING</p>
+                    <h2>Change cylinder price</h2>
+                  </div>
+                  <p>Set the price used for new cylinder orders.</p>
+                </div>
+
+                <label className="admin-field">
+                  New price
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Enter amount"
+                    value={newPrice ?? ""}
+                    onChange={(e) => setNewPrice(e.target.value)}
+                  />
+                </label>
+
+                <button onClick={updatePrice} disabled={!newPrice}>
+                  Update price
+                </button>
+              </div>
+            )}
+
+            {activeSection === "branch" && (
+              <form className="branch-form" onSubmit={createBranch}>
+                <div className="admin-panel-heading">
+                  <div>
+                    <p className="admin-eyebrow">LOCATIONS</p>
+                    <h2>Add a new branch</h2>
+                  </div>
+                  <p>Enter the details for this service location.</p>
+                </div>
+
+                <label className="admin-field">
+                  Branch name
+                  <input
+                    type="text"
+                    placeholder="e.g. Central branch"
+                    value={branchName}
+                    onChange={(e) => setBranchName(e.target.value)}
+                    required
+                  />
+                </label>
+
+                <label className="admin-field">
+                  Branch address
+                  <div className="autocomplete-wrapper">
+                    <input
+                      type="text"
+                      placeholder="Start typing an address"
+                      value={branchAddress}
+                      onChange={(e) => fetchSuggestions(e.target.value)}
+                      required
+                    />
+
+                    {suggestions.length > 0 && (
+                      <div className="suggestions-box">
+                        {suggestions.map((item, index) => (
+                          <div
+                            key={index}
+                            className="suggestion-item"
+                            onClick={() => {
+                              setBranchAddress(item);
+                              setSuggestions([]);
+                            }}
+                          >
+                            {item}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </label>
+
+                <label className="admin-field">
+                  Contact number
+                  <input
+                    type="text"
+                    placeholder="Enter contact number"
+                    value={contactNumber}
+                    onChange={(e) => setContactNumber(e.target.value)}
+                    required
+                  />
+                </label>
+
+                <button type="submit" className="create-branch-btn">
+                  Create branch
+                </button>
+              </form>
+            )}
+          </section>
         )}
       </div>
     </div>
