@@ -73,7 +73,7 @@ const getAssignedOrders = async (req, res, next) => {
           paymentStatus: "pending",
         },
       ],
-    });
+    }).populate("user", "name");
 
     res.status(200).json({ orders });
   } catch (err) {

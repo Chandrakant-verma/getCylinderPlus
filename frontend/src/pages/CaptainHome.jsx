@@ -160,8 +160,8 @@ const CaptainHome = () => {
                 <p>
                   <strong>Customer:</strong>{" "}
                   {typeof order.user === "object"
-                    ? `${order.user?.firstName || ""} ${
-                        order.user?.lastName || ""
+                    ? `${order.user?.name?.firstName || ""} ${
+                        order.user?.name?.lastName || ""
                       }`
                     : order.user}
                 </p>
