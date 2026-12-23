@@ -43,22 +43,34 @@ function initializeSocket(server) {
     });
 
     socket.on("location_update_from_captain_for_server", async (data) => {
-      const { userId, locationData } = data;
+      const { userId, locationData } = data || {};
+      const recipientId = userId?._id || userId;
 
-      if (!locationData || !userId) {
+      if (
+        !recipientId ||
+        !Number.isFinite(Number(locationData?.lat)) ||
+        !Number.isFinite(Number(locationData?.lng))
+      ) {
         return socket.emit("error", {
           message: "Invalid location data from captain to server",
         });
       }
 
-      const user = await userModel.findById(userId);
+      try {
+        const user = await userModel.findById(recipientId).select("socketId");
 
-      if (!user?.socketId) return;
+        if (!user?.socketId) return;
 
-      io.to(user.socketId).emit("locaton_update_from_captain_throught_server", {
-        userId,
-        locationData,
-      });
+        io.to(user.socketId).emit("locaton_update_from_captain_throught_server", {
+          userId: String(recipientId),
+          locationData: {
+            lat: Number(locationData.lat),
+            lng: Number(locationData.lng),
+          },
+        });
+      } catch (error) {
+        console.error("Failed to relay captain location:", error.message);
+      }
     });
 
     socket.on("successfully delivered", async (data) => {

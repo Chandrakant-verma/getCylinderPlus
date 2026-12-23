@@ -13,87 +13,137 @@ const razorpay = require("../controllers/payment.controller");
 const captainModel = require("../models/captain.model");
 
 const registerUser = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
-  }
-
-  const { firstName, lastName, email, password, address, contactNumber } =
-    req.body;
-
-  const isUserAlready = await userModel.findOne({ email });
-
-  if (isUserAlready) {
-    return res.status(400).json({ message: "User already exist" });
-  }
-
-  let nearestBranch = null;
-  let minDistance = Infinity;
-
-  const branches = await branchModel.find();
-
-  for (const branch of branches) {
-    const distanceData = await mapService.getDistanceTime(
-      address,
-      branch.branchAddress,
-    );
-
-    const distance = distanceData.distance.value; // meters
-
-    if (distance < minDistance) {
-      minDistance = distance;
-      nearestBranch = branch;
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
     }
+
+    const { firstName, lastName, password, address, contactNumber } = req.body;
+    const email = req.body.email.toLowerCase().trim();
+
+    const existingUser = await userModel.findOne({ email });
+    if (existingUser) {
+      return res.status(409).json({ message: "An account with this email already exists" });
+    }
+
+    const branches = await branchModel
+      .find()
+      .select("branchAddress")
+      .sort({ createdAt: 1 });
+    if (branches.length === 0) {
+      return res.status(503).json({
+        message: "Registration is unavailable because no delivery branches are configured.",
+      });
+    }
+
+    let nearestBranch = branches[0];
+
+    // A distance-matrix request is unnecessary when there's only one branch.
+    // For multiple branches, compare available routes and use the closest one.
+    if (branches.length > 1) {
+      let minDistance = Infinity;
+      let distanceLookupFailed = false;
+
+      for (const branch of branches) {
+        try {
+          const distanceData = await mapService.getDistanceTime(
+            address,
+            branch.branchAddress,
+          );
+          const distance = Number(distanceData?.distance?.value);
+
+          if (Number.isFinite(distance) && distance < minDistance) {
+            minDistance = distance;
+            nearestBranch = branch;
+          }
+        } catch (error) {
+          distanceLookupFailed = true;
+          console.error(`Branch distance lookup failed for ${branch._id}:`, error.message);
+        }
+      }
+
+      if (minDistance === Infinity && distanceLookupFailed) {
+        // Keep registration available during a temporary Distance Matrix outage.
+        // The oldest configured branch acts as the default until the map service recovers.
+        nearestBranch = branches[0];
+        console.warn("Using the default delivery branch because distance lookup failed");
+      }
+    }
+
+    if (!nearestBranch) {
+      return res.status(503).json({
+        message: "We couldn't find a delivery branch for this address. Check the address and try again.",
+      });
+    }
+
+    const hashedPassword = await userModel.hashPassword(password);
+    const user = await userModel.create({
+      name: { firstName, lastName },
+      email,
+      password: hashedPassword,
+      address,
+      contactNumber,
+      branch: nearestBranch._id,
+    });
+
+    const token = user.generateAuthToken();
+    const publicUser = user.toObject();
+    delete publicUser.password;
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res.status(201).json({
+      message: "Registration successful!",
+      token,
+      user: publicUser,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ message: "An account with this email already exists" });
+    }
+
+    console.error("User registration failed:", error);
+    return res.status(503).json({
+      message: "Registration couldn't be completed right now. Please try again.",
+    });
   }
-
-  const hashedPassword = await userModel.hashPassword(password);
-
-  const user = await userModel.create({
-    name: {
-      firstName,
-      lastName,
-    },
-    email,
-    password: hashedPassword,
-    address,
-    contactNumber,
-    branch: nearestBranch._id,
-  });
-
-  const token = user.generateAuthToken();
-
-  res.status(201).json({
-    message: "Registration successful!",
-    token,
-    user,
-  });
 };
 
 const loginUser = async (req, res, next) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { password } = req.body;
+    const email = req.body.email.toLowerCase().trim();
+    const user = await userModel.findOne({ email }).select("+password");
+
+    if (!user || !(await user.comparePassword(password))) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    const token = user.generateAuthToken();
+    const publicUser = user.toObject();
+    delete publicUser.password;
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res.status(200).json({ token, user: publicUser });
+  } catch (error) {
+    console.error("User login failed:", error.message);
+    return res.status(500).json({ message: "Login couldn't be completed right now. Please try again." });
   }
-
-  const { email, password } = req.body;
-
-  const user = await userModel.findOne({ email }).select("+password");
-
-  if (!user) {
-    return res.status(401).json({ message: "Invalid email or password" });
-  }
-
-  const isMatch = await user.comparePassword(password);
-
-  if (!isMatch) {
-    return res.status(401).json({ message: "Invalid email or password" });
-  }
-
-  const token = user.generateAuthToken();
-
-  res.cookie("token", token);
-
-  res.status(200).json({ token, user });
 };
 
 const getUserProfile = async (req, res, next) => {

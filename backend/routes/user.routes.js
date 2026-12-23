@@ -6,14 +6,21 @@ const userController = require("../controllers/user.controller");
 const { authUser } = require("../middlewares/auth.middleware");
 
 const registerValidation = [
-  body("firstName").notEmpty().withMessage("firstName is required"),
-  body("lastName").notEmpty().withMessage("lastName is required"),
-  body("email").isEmail().withMessage("Valid email is required"),
+  body("firstName").trim().notEmpty().withMessage("First name is required"),
+  body("lastName").trim().notEmpty().withMessage("Last name is required"),
+  body("email")
+    .trim()
+    .toLowerCase()
+    .isEmail()
+    .withMessage("Valid email is required"),
   body("password")
     .isLength({ min: 3 })
     .withMessage("Password must be at least 3 characters"),
-  body("address").notEmpty().withMessage("address is required"),
-  body("contactNumber").notEmpty().withMessage("contactNumber is required"),
+  body("address").trim().notEmpty().withMessage("Address is required"),
+  body("contactNumber")
+    .trim()
+    .notEmpty()
+    .withMessage("Contact number is required"),
 ];
 
 router.post("/register", registerValidation, userController.registerUser);
@@ -21,7 +28,11 @@ router.post("/register", registerValidation, userController.registerUser);
 router.post(
   "/login",
   [
-    body("email").isEmail().withMessage("Please enter a valid email"),
+    body("email")
+      .trim()
+      .toLowerCase()
+      .isEmail()
+      .withMessage("Please enter a valid email"),
 
     body("password").notEmpty().withMessage("Password is required"),
   ],

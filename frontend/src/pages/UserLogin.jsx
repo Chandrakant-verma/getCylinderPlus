@@ -42,12 +42,6 @@ const UserLogin = () => {
       setEmail("");
       setPassword("");
     } catch (error) {
-      if (error.response?.data?.message) {
-        setErrors({
-          general: error.response.data.message,
-        });
-      }
-
       if (error.response?.data?.errors) {
         const backendErrors = {};
 
@@ -56,6 +50,12 @@ const UserLogin = () => {
         });
 
         setErrors(backendErrors);
+      } else {
+        setErrors({
+          general:
+            error.response?.data?.message ||
+            "Login couldn't be completed. Please check your connection and try again.",
+        });
       }
 
       console.error(error);

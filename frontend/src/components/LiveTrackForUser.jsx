@@ -90,8 +90,18 @@ const LiveTracking = () => {
   useEffect(() => {
     if (!socket || !user?._id) return;
 
+    const registerUserSocket = () => {
+      socket.emit("join", {
+        userId: user._id,
+        userType: "user",
+      });
+    };
+
+    registerUserSocket();
+    socket.on("connect", registerUserSocket);
+
     const locationHandler = (data) => {
-      if (data.userId == user._id) {
+      if (String(data.userId) === String(user._id)) {
         setCaptainLocation({
           lat: data.locationData.lat,
           lng: data.locationData.lng,
@@ -124,6 +134,7 @@ const LiveTracking = () => {
         "locaton_update_from_captain_throught_server",
         locationHandler,
       );
+      socket.off("connect", registerUserSocket);
 
       //socket.off("reached", reachedHandler);
     };

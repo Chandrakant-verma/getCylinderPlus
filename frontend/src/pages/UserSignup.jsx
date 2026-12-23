@@ -63,12 +63,6 @@ const UserSignup = () => {
       setAddress("");
       setContactNumber("");
     } catch (error) {
-      if (error.response?.data?.message) {
-        setErrors({
-          general: error.response.data.message,
-        });
-      }
-
       if (error.response?.data?.errors) {
         const backendErrors = {};
 
@@ -77,6 +71,12 @@ const UserSignup = () => {
         });
 
         setErrors(backendErrors);
+      } else {
+        setErrors({
+          general:
+            error.response?.data?.message ||
+            "Registration couldn't be completed. Please check your connection and try again.",
+        });
       }
 
       console.error(error);
@@ -98,19 +98,28 @@ const UserSignup = () => {
                 "Content-Type": "application/json",
               },
             },
-          )
-            .then((res) => res.json())
-            .then((data) => {
-              setAddress(data);
-            });
+          );
+          const data = await response.json();
 
-          console.log(response);
+          if (!response.ok || typeof data !== "string" || !data.trim()) {
+            throw new Error(data.message || "Couldn't find an address for your location.");
+          }
+
+          setAddress(data);
         } catch (error) {
           console.error("Error fetching address:", error);
+          setErrors((prev) => ({
+            ...prev,
+            general: error.message || "Couldn't use your current location. Enter your address manually.",
+          }));
         }
       },
       (error) => {
         console.error("Location error:", error);
+        setErrors((prev) => ({
+          ...prev,
+          general: "Couldn't access your location. Allow location access or enter your address manually.",
+        }));
       },
     );
   };

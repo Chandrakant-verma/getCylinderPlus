@@ -43,7 +43,14 @@ function App() {
         <Route path="/users/signup" element={<UserSignup />} />
         <Route path="/captains/login" element={<Captainlogin />} />
         <Route path="/captains/signup" element={<CaptainSignup />} />
-        <Route path="/users/track-order" element={<LiveTracking />} />
+        <Route
+          path="/users/track-order"
+          element={
+            <UserProtectWrapper>
+              <LiveTracking />
+            </UserProtectWrapper>
+          }
+        />
         <Route path="/users/successful" element={<UserSuccessful />} />
         <Route path="/admins/login" element={<AdminLogin />} />
         <Route

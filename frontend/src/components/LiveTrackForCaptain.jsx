@@ -44,7 +44,7 @@ const calculateDistance = (point1, point2) => {
 const LiveTrackForCaptain = () => {
   const { socket } = useContext(SocketContext);
 
-  const { currentOrder } = useContext(CaptainDataContext);
+  const { currentOrder, captain } = useContext(CaptainDataContext);
 
   const navigate = useNavigate();
 
@@ -101,7 +101,18 @@ const LiveTrackForCaptain = () => {
 
   // Get captain live location
   useEffect(() => {
-    if (!currentOrder?.user) return;
+    const userId = currentOrder?.user?._id || currentOrder?.user;
+    if (!socket || !captain?._id || !userId) return;
+
+    const registerCaptainSocket = () => {
+      socket.emit("join", {
+        userId: captain._id,
+        userType: "captain",
+      });
+    };
+
+    registerCaptainSocket();
+    socket.on("connect", registerCaptainSocket);
 
     const updatePosition = () => {
       navigator.geolocation.getCurrentPosition(
@@ -114,7 +125,7 @@ const LiveTrackForCaptain = () => {
           setCaptainLocation(locationData);
 
           socket.emit("location_update_from_captain_for_server", {
-            userId: currentOrder.user,
+            userId,
             locationData: locationData,
           });
         },
@@ -133,8 +144,11 @@ const LiveTrackForCaptain = () => {
 
     const interval = setInterval(updatePosition, 10000);
 
-    return () => clearInterval(interval);
-  }, [socket, currentOrder]);
+    return () => {
+      clearInterval(interval);
+      socket.off("connect", registerCaptainSocket);
+    };
+  }, [socket, currentOrder, captain?._id]);
 
   // Calculate and display route using the NEW Routes Library
   useEffect(() => {

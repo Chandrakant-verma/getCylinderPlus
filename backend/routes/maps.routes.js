@@ -23,7 +23,12 @@ router.get('/get-suggestions',
     mapController.getAutoCompleteSuggestions
 )
 
-router.get('/get-address-from-coordinate', mapController.getAddressFromCoordinate);
+router.get(
+    '/get-address-from-coordinate',
+    query('lat').isFloat({ min: -90, max: 90 }).withMessage('Valid latitude is required'),
+    query('lng').isFloat({ min: -180, max: 180 }).withMessage('Valid longitude is required'),
+    mapController.getAddressFromCoordinate,
+);
 
 
 

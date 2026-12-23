@@ -99,6 +99,8 @@ module.exports.getCaptainsInTheRadius = async (ltd, lng, radius) => {
       if (response.data.results && response.data.results.length > 0) {
         return response.data.results[0].formatted_address;
       }
+
+      throw new Error("No address was found for these coordinates");
     } catch (error) {
       console.error("Error fetching address:", error);
       throw error;
