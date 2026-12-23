@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect, useContext, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import "./LiveTrackForUser.css";
 
@@ -6,7 +6,6 @@ import {
   LoadScript,
   GoogleMap,
   Marker,
-  DirectionsRenderer,
 } from "@react-google-maps/api";
 
 import { SocketContext } from "../contexts/SocketContext";
@@ -29,11 +28,12 @@ const LiveTracking = () => {
 
   const [userPosition, setUserPosition] = useState(null);
 
-  const [directions, setDirections] = useState(null);
-
   const [otp, setOtp] = useState(null);
 
   const [icons, setIcons] = useState(null);
+  const [mapInstance, setMapInstance] = useState(null);
+  const routePolylines = useRef([]);
+  const lastRouteOrigin = useRef(null);
 
   // Get user coordinates and OTP
   useEffect(() => {
@@ -140,25 +140,88 @@ const LiveTracking = () => {
     };
   }, [socket, user, navigate]);
 
-  // Generate route
+  // Draw the route after the map and both locations are ready.
   useEffect(() => {
-    if (!window.google || !captainLocation || !userPosition) return;
+    if (!window.google || !mapInstance || !captainLocation || !userPosition) {
+      return;
+    }
 
-    const service = new window.google.maps.DirectionsService();
+    const previousOrigin = lastRouteOrigin.current;
+    if (previousOrigin) {
+      const toRadians = (degrees) => (degrees * Math.PI) / 180;
+      const latitudeDelta = toRadians(captainLocation.lat - previousOrigin.lat);
+      const longitudeDelta = toRadians(captainLocation.lng - previousOrigin.lng);
+      const distance =
+        6371000 *
+        2 *
+        Math.asin(
+          Math.sqrt(
+            Math.sin(latitudeDelta / 2) ** 2 +
+              Math.cos(toRadians(previousOrigin.lat)) *
+                Math.cos(toRadians(captainLocation.lat)) *
+                Math.sin(longitudeDelta / 2) ** 2,
+          ),
+        );
 
-    service.route(
-      {
-        origin: captainLocation,
-        destination: userPosition,
-        travelMode: window.google.maps.TravelMode.DRIVING,
-      },
-      (result, status) => {
-        if (status === "OK") {
-          setDirections(result);
+      if (distance < 50) return;
+    }
+
+    let cancelled = false;
+
+    const drawRoute = async () => {
+      try {
+        const { Route } = await window.google.maps.importLibrary("routes");
+        if (cancelled) return;
+
+        const { routes } = await Route.computeRoutes({
+          origin: captainLocation,
+          destination: userPosition,
+          travelMode: "DRIVING",
+          fields: ["path"],
+        });
+        if (cancelled) return;
+
+        if (!routes?.length) {
+          console.warn("No driving route found between the captain and customer.");
+          return;
         }
-      },
-    );
-  }, [captainLocation, userPosition]);
+
+        const newPolylines = routes[0].createPolylines();
+        newPolylines.forEach((polyline) => {
+          polyline.setOptions({
+            strokeColor: "#2E7D32",
+            strokeWeight: 7,
+            strokeOpacity: 1,
+          });
+          polyline.setMap(mapInstance);
+        });
+
+        routePolylines.current.forEach((polyline) => polyline.setMap(null));
+        routePolylines.current = newPolylines;
+        lastRouteOrigin.current = captainLocation;
+
+        const bounds = new window.google.maps.LatLngBounds();
+        bounds.extend(captainLocation);
+        bounds.extend(userPosition);
+        mapInstance.fitBounds(bounds, 60);
+      } catch (error) {
+        console.error("Failed to calculate customer tracking route:", error);
+      }
+    };
+
+    drawRoute();
+    return () => {
+      cancelled = true;
+    };
+  }, [captainLocation, userPosition, mapInstance]);
+
+  useEffect(
+    () => () => {
+      routePolylines.current.forEach((polyline) => polyline.setMap(null));
+      routePolylines.current = [];
+    },
+    [],
+  );
 
   if (!driverReady || !captainLocation || !userPosition) {
     return (
@@ -211,7 +274,8 @@ const LiveTracking = () => {
             mapContainerStyle={containerStyle}
             center={captainLocation}
             zoom={15}
-            onLoad={() => {
+            onLoad={(map) => {
+              setMapInstance(map);
               setIcons({
                 captain: {
                   url: "https://res.cloudinary.com/dftacepnw/image/upload/v1781441948/edited-photo_komop5.png",
@@ -226,24 +290,12 @@ const LiveTracking = () => {
                 },
               });
             }}
+            onUnmount={() => setMapInstance(null)}
           >
             <Marker position={captainLocation} icon={icons?.captain} />
 
             <Marker position={userPosition} icon={icons?.user} />
 
-            {directions && (
-              <DirectionsRenderer
-                directions={directions}
-                options={{
-                  suppressMarkers: true,
-                  polylineOptions: {
-                    strokeColor: "#2E7D32",
-                    strokeWeight: 7,
-                    strokeOpacity: 1,
-                  },
-                }}
-              />
-            )}
           </GoogleMap>
         </LoadScript>
       </div>
