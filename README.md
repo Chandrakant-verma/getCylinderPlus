@@ -63,11 +63,7 @@ Booking an LPG cylinder traditionally involves phone calls, manual record keepin
 
 **Backend:** Node.js, Express.js, MongoDB, Mongoose, JWT, express-validator, Socket.IO, Razorpay SDK
 
-<<<<<<< HEAD
-**AI:** HuggingFace Inference API (`Qwen/Qwen2.5-72B-Instruct`)
-=======
-**AI:** Gemini API (`Qwen/Qwen2.5-72B-Instruct`)
->>>>>>> 90d95d1eb5415cfbb364ec07dbea412752d9afdb
+**AI:** Gemini API (`@google/generative-ai`)
 
 **Maps:** Google Maps Platform (Geocoding, Distance Matrix, Places Autocomplete)
 
@@ -120,7 +116,7 @@ getCylinder/
 - MongoDB Atlas account
 - Razorpay account (test keys)
 - Google Maps API key
-- HuggingFace API key
+- Gemini API key
 
 ### Backend
 ```bash
@@ -184,7 +180,9 @@ RAZORPAY_KEY_ID=your_razorpay_key_id
 RAZORPAY_KEY_SECRET=your_razorpay_key_secret
 
 GOOGLE_MAPS_API=your_google_maps_api_key
-HUGGINGFACE_API_KEY=your_huggingface_api_key
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_ASSISTANT_MODEL=gemini-3.5-flash-lite
+GEMINI_BUSINESS_MODEL=gemini-3.5-flash-lite
 
 CLIENT_URL=http://localhost:5173
 ```
@@ -794,7 +792,7 @@ No auth required. Used during captain signup to populate the branch dropdown.
 ---
 
 ### `GET /admins/getBusinessInsights` 
-Aggregates order data and asks an LLM (via HuggingFace) to summarize business health.
+Aggregates order data and asks Gemini to summarize business health.
 
 **Success — 200**
 ```json

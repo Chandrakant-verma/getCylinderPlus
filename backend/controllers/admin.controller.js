@@ -1,4 +1,5 @@
 const { validationResult } = require("express-validator");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 const adminModel = require("../models/admin.model");
 const adminService = require("../services/admin.service");
 const captainModel = require("../models/captain.model");
@@ -9,9 +10,19 @@ const cylinderModel = require("../models/cylinder.model");
 
 require("dotenv").config();
 
-const { InferenceClient } = require("@huggingface/inference");
+const genAI = process.env.GEMINI_API_KEY
+  ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+  : null;
 
-const client = new InferenceClient(process.env.HUGGINGFACE_API_KEY);
+const generateGeminiText = async (modelName, prompt) => {
+  if (!genAI) {
+    throw new Error("GEMINI_API_KEY is not configured on the backend");
+  }
+
+  const model = genAI.getGenerativeModel({ model: modelName });
+  const result = await model.generateContent(prompt);
+  return result.response.text();
+};
 
 const loginAdmin = async (req, res) => {
   const errors = validationResult(req);
@@ -142,7 +153,7 @@ const getBusinessInsights = async (req, res) => {
     const statusStats = await orderModel.aggregate([
       {
         $group: {
-          _id: "$status",
+          _id: "$deliveryStatus",
           count: { $sum: 1 },
         },
       },
@@ -151,15 +162,15 @@ const getBusinessInsights = async (req, res) => {
     const totalOrders = await orderModel.countDocuments();
 
     const deliveredOrders = await orderModel.countDocuments({
-      status: "delivered",
+      deliveryStatus: "delivered",
     });
 
     const cancelledOrders = await orderModel.countDocuments({
-      status: "cancelled",
+      deliveryStatus: "cancelled",
     });
 
     const pendingOrders = await orderModel.countDocuments({
-      status: "pending",
+      deliveryStatus: "pending",
     });
 
     const totalRevenue = await orderModel.aggregate([
@@ -211,25 +222,19 @@ Analyze:
 Keep answer under 10 lines.
 `;
 
-    const response = await client.chatCompletion({
-      model: "Qwen/Qwen2.5-72B-Instruct",
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      max_tokens: 700,
-    });
+    const insights = await generateGeminiText(
+      process.env.GEMINI_BUSINESS_MODEL || process.env.GEMINI_MODEL || "gemini-2.0-flash",
+      prompt,
+    );
 
     res.status(200).json({
-      insights: response.choices[0].message.content,
+      insights,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Gemini business insights failed:", error);
 
     res.status(500).json({
-      message: "Failed to generate business insights",
+      message: error.message || "Failed to generate business insights",
     });
   }
 };
@@ -247,15 +252,15 @@ const askAnalytics = async (req, res) => {
     const totalOrders = await orderModel.countDocuments();
 
     const deliveredOrders = await orderModel.countDocuments({
-      status: "delivered",
+      deliveryStatus: "delivered",
     });
 
     const cancelledOrders = await orderModel.countDocuments({
-      status: "cancelled",
+      deliveryStatus: "cancelled",
     });
 
     const pendingOrders = await orderModel.countDocuments({
-      status: "pending",
+      deliveryStatus: "pending",
     });
 
     const branchStats = await orderModel.aggregate([
@@ -283,7 +288,7 @@ const askAnalytics = async (req, res) => {
             $sum: {
               $cond: [
                 {
-                  $eq: ["$status", "delivered"],
+                  $eq: ["$deliveryStatus", "delivered"],
                 },
                 1,
                 0,
@@ -294,7 +299,7 @@ const askAnalytics = async (req, res) => {
             $sum: {
               $cond: [
                 {
-                  $eq: ["$status", "cancelled"],
+                  $eq: ["$deliveryStatus", "cancelled"],
                 },
                 1,
                 0,
@@ -362,25 +367,19 @@ Answer ONLY using the data provided.
 Give business insights in 10 lines.
 `;
 
-    const response = await client.chatCompletion({
-      model: "Qwen/Qwen2.5-72B-Instruct",
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      max_tokens: 700,
-    });
+    const answer = await generateGeminiText(
+      process.env.GEMINI_ASSISTANT_MODEL || process.env.GEMINI_MODEL || "gemini-2.0-flash",
+      prompt,
+    );
 
     res.status(200).json({
-      answer: response.choices[0].message.content,
+      answer,
     });
   } catch (error) {
-    console.error(error);
+    console.error("Gemini analytics answer failed:", error);
 
     res.status(500).json({
-      message: "Failed to generate analytics answer",
+      message: error.message || "Failed to generate analytics answer",
     });
   }
 };
